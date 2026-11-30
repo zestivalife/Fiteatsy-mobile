@@ -41,6 +41,16 @@ export const externalPracticeReferralSchema = z.object({
   allowReassignment: z.boolean().optional().default(false),
 }).strict();
 
+export const platformConsultantReferralSchema = z.object({
+  clientUserId: postgresUuidSchema,
+  authIdentityId: postgresUuidSchema,
+  displayName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(180).nullable().optional(),
+  professionalType: z.string().trim().max(180).nullable().optional(),
+  reason: z.string().trim().max(240).optional(),
+  allowReassignment: z.boolean().optional().default(false),
+}).strict();
+
 export const assignmentValidationDetails = (error: z.ZodError) => ({
   fieldErrors: error.flatten().fieldErrors,
   formErrors: error.flatten().formErrors,

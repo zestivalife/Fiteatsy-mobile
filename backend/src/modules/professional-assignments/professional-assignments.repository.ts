@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
+import { ensureCanonicalZestivaMembership, ZESTIVA_TENANT_ID } from '../tenancy/tenant-context.js';
 
 export const PROFESSIONAL_TYPES = ['CONSULTANT', 'PRACTITIONER', 'MENTOR'] as const;
 export type ProfessionalType = typeof PROFESSIONAL_TYPES[number];
@@ -194,6 +195,7 @@ export const discoverExternalPracticeProfessionals = async () => {
   const result = await pool.query(
     `select professional.id, professional.name, professional.first_name, professional.last_name,
             professional.email_normalized, professional.role, professional.status,
+            signup.auth_identity_id::text as auth_identity_id,
             signup.tenant_id::text as practice_tenant_id, practice.name as practice_name
        from external_consultant_signups signup
        join users professional on professional.id = signup.fiteatsy_user_id
@@ -207,9 +209,137 @@ export const discoverExternalPracticeProfessionals = async () => {
   return result.rows.map((row) => ({
     ...mapProfessional(row),
     assignmentAuthority: 'EXTERNAL_PRACTICE',
+    authIdentityId: String(row.auth_identity_id),
     practiceTenantId: String(row.practice_tenant_id),
     practiceName: String(row.practice_name),
   }));
+};
+
+export const createPlatformConsultantReferral = async (input: AssignmentActor & {
+  clientUserId: string;
+  authIdentityId: string;
+  displayName: string;
+  email?: string | null;
+  professionalType?: string | null;
+  reason?: string;
+  allowReassignment?: boolean;
+}) => {
+  const connection = await pool.connect();
+  try {
+    await connection.query('begin');
+    const externalIdentity = await connection.query(
+      `select 1 from external_consultant_signups
+        where auth_identity_id=$1 or fiteatsy_user_id=$1 limit 1`,
+      [input.authIdentityId],
+    );
+    if (externalIdentity.rowCount) {
+      await connection.query('rollback');
+      return null;
+    }
+    const client = await connection.query(
+      `select account.id, fiteatsy.tenant_id
+         from users account
+         join fiteatsy_clients fiteatsy on fiteatsy.account_user_id=account.id
+          and fiteatsy.deleted_at is null and lower(coalesce(fiteatsy.status,''))='active'
+        where account.id=$1 and account.deleted_at is null
+          and lower(coalesce(account.status,''))='active'`,
+      [input.clientUserId],
+    );
+    if (client.rowCount !== 1 || String(client.rows[0].tenant_id) !== ZESTIVA_TENANT_ID) {
+      await connection.query('rollback');
+      return null;
+    }
+    const existingIdentity = await connection.query(
+      `select role,status,deleted_at from users where id=$1 for update`,
+      [input.authIdentityId],
+    );
+    if (existingIdentity.rowCount) {
+      const identity = existingIdentity.rows[0];
+      const allowedRoles = new Set(['consultant', 'practitioner', 'dietician', 'senior_consultant']);
+      if (!allowedRoles.has(String(identity.role ?? '').toLowerCase())
+        || String(identity.status ?? '').toLowerCase() !== 'active'
+        || identity.deleted_at) {
+        await connection.query('rollback');
+        return null;
+      }
+      const foreignMembership = await connection.query(
+        `select 1 from tenant_memberships
+          where user_id=$1 and status='active' and removed_at is null and tenant_id<>$2
+          limit 1`,
+        [input.authIdentityId, ZESTIVA_TENANT_ID],
+      );
+      if (foreignMembership.rowCount) {
+        await connection.query('rollback');
+        return null;
+      }
+    }
+    const timestamp = new Date().toISOString();
+    await connection.query(
+      `insert into users(id,name,email_normalized,email_verified_at,role,status,version,created_at,updated_at)
+       values($1,$2,$3,$4,'consultant','active',1,$4,$4)
+       on conflict(id) do update set
+         name=excluded.name,
+         email_normalized=coalesce(users.email_normalized,excluded.email_normalized),
+         role='consultant',status='active',updated_at=excluded.updated_at`,
+      [input.authIdentityId, input.displayName, input.email ?? null, timestamp],
+    );
+    await ensureCanonicalZestivaMembership(input.authIdentityId, 'CONSULTANT', connection);
+    const current = await connection.query(
+      `select * from consultant_client_assignments
+        where client_user_id=$1 and product='FITEATSY' and status='active'
+        order by updated_at desc limit 1 for update`,
+      [input.clientUserId],
+    );
+    const activeAssignment = current.rows[0] as Record<string, unknown> | undefined;
+    if (activeAssignment && String(activeAssignment.consultant_user_id) === input.authIdentityId
+      && String(activeAssignment.relationship_type) === 'PLATFORM_CONSULTANT_REFERRAL') {
+      await connection.query('commit');
+      return activeAssignment;
+    }
+    if (activeAssignment && !input.allowReassignment) {
+      await connection.query('rollback');
+      throw new ReassignmentRequiredError(activeAssignment);
+    }
+    const previous = await connection.query(
+      `update consultant_client_assignments
+          set status='revoked',ends_at=now(),revoked_at=now(),revoked_by_user_id=$2,
+              revoked_by_actor_reference=$3,updated_at=now()
+        where client_user_id=$1 and product='FITEATSY' and status='active' returning *`,
+      [input.clientUserId, input.actorUserId, input.actorReference ?? null],
+    );
+    for (const row of previous.rows) {
+      await connection.query(
+        `insert into professional_assignment_audit_events
+          (id,assignment_id,action,actor_user_id,actor_reference,client_user_id,professional_user_id,professional_type,relationship_type,reason)
+         values($1,$2,'REASSIGNED',$3,$4,$5,$6,$7,$8,$9)`,
+        [crypto.randomUUID(),row.id,input.actorUserId,input.actorReference ?? null,input.clientUserId,
+          row.consultant_user_id,row.professional_type,row.relationship_type,input.reason ?? 'Platform Consultant referral reassigned'],
+      );
+    }
+    const created = await connection.query(
+      `insert into consultant_client_assignments
+        (id,tenant_id,consultant_user_id,client_user_id,created_by_user_id,created_by_actor_reference,product,professional_type,relationship_type)
+       values($1,$2,$3,$4,$5,$6,'FITEATSY','CONSULTANT','PLATFORM_CONSULTANT_REFERRAL')
+       on conflict(tenant_id,consultant_user_id,client_user_id,scope) where status='active'
+       do update set updated_at=now() returning *`,
+      [crypto.randomUUID(),ZESTIVA_TENANT_ID,input.authIdentityId,input.clientUserId,input.actorUserId,input.actorReference ?? null],
+    );
+    const row = created.rows[0];
+    await connection.query(
+      `insert into professional_assignment_audit_events
+        (id,assignment_id,action,actor_user_id,actor_reference,client_user_id,professional_user_id,professional_type,relationship_type,reason)
+       values($1,$2,'CREATED',$3,$4,$5,$6,'CONSULTANT','PLATFORM_CONSULTANT_REFERRAL',$7)`,
+      [crypto.randomUUID(),row.id,input.actorUserId,input.actorReference ?? null,input.clientUserId,input.authIdentityId,
+        input.reason ?? 'Platform Owner assigned Consultant Platform identity'],
+    );
+    await connection.query('commit');
+    return row;
+  } catch (error) {
+    await connection.query('rollback');
+    throw error;
+  } finally {
+    connection.release();
+  }
 };
 
 export const createExternalPracticeReferral = async (input: AssignmentActor & {

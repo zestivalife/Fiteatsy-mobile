@@ -12,8 +12,8 @@ import { deactivateExternalQaPractice, EXTERNAL_QA_PROFESSIONS, provisionExterna
 import { listFiteatsyIntakeLeads } from './admin.repository.js';
 import { issueTemporaryLoginPin } from '../auth/auth.service.js';
 import { ensureRegisteredClientsForEligibleUsers } from '../consultants/consultants.repository.js';
-import { createExternalPracticeReferral, createProfessionalAssignment, createProfessionalAssignmentsBatch, discoverExternalPracticeProfessionals, discoverProfessionalsForAssignment, listClientAllocationPool, listProfessionalAssignments, ReassignmentRequiredError, revokeProfessionalAssignment, type ProfessionalType } from '../professional-assignments/professional-assignments.repository.js';
-import { assignmentValidationDetails, externalPracticeReferralSchema, professionalAssignmentBatchSchema, professionalAssignmentSchema } from '../professional-assignments/professional-assignment.contract.js';
+import { createExternalPracticeReferral, createPlatformConsultantReferral, createProfessionalAssignment, createProfessionalAssignmentsBatch, discoverExternalPracticeProfessionals, discoverProfessionalsForAssignment, listClientAllocationPool, listProfessionalAssignments, ReassignmentRequiredError, revokeProfessionalAssignment, type ProfessionalType } from '../professional-assignments/professional-assignments.repository.js';
+import { assignmentValidationDetails, externalPracticeReferralSchema, platformConsultantReferralSchema, professionalAssignmentBatchSchema, professionalAssignmentSchema } from '../professional-assignments/professional-assignment.contract.js';
 
 export const delegatedRouter = Router();
 
@@ -290,6 +290,23 @@ delegatedRouter.post('/external-practice-referrals', requireDelegatedAuthority('
   } catch (error) {
     if (error instanceof ReassignmentRequiredError) return res.status(409).json({ error: 'REASSIGNMENT_CONFIRMATION_REQUIRED', currentAssignment: error.currentAssignment });
     return respondError(res, error, 'EXTERNAL_PRACTICE_REFERRAL_FAILED');
+  }
+});
+
+delegatedRouter.post('/platform-consultant-referrals', requireDelegatedAuthority('fiteatsy.client.assign', 'platform_consultant_referral', 'platform_owner'), async (req, res) => {
+  const parsed = platformConsultantReferralSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'INVALID_INPUT', message: 'Platform Consultant referral contains invalid fields.', details: assignmentValidationDetails(parsed.error) });
+  try {
+    const actorReference = `zestiva:${actorId(req)}`;
+    const result = await executeDelegatedIdempotently({ operation: 'platform_consultant_referral', key: req.header('idempotency-key') || '', execute: async () => {
+      const assignment = await createPlatformConsultantReferral({ ...parsed.data, actorUserId: null, actorReference });
+      if (!assignment) throw Object.assign(new Error('The client or Consultant Platform identity is not eligible for this assignment scope.'), { status: 400, code: 'INVALID_PLATFORM_CONSULTANT_TARGET' });
+      return { assignment, connectionState: 'PENDING_CLIENT_CONNECTION', consentState: 'NOT_GRANTED' };
+    }});
+    return res.status(result.replayed ? 200 : 201).json({ ...result.value, idempotentReplay: result.replayed });
+  } catch (error) {
+    if (error instanceof ReassignmentRequiredError) return res.status(409).json({ error: 'REASSIGNMENT_CONFIRMATION_REQUIRED', currentAssignment: error.currentAssignment });
+    return respondError(res, error, 'PLATFORM_CONSULTANT_REFERRAL_FAILED');
   }
 });
 
