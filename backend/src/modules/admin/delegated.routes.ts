@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -294,12 +295,14 @@ delegatedRouter.post('/external-practice-referrals', requireDelegatedAuthority('
 });
 
 delegatedRouter.post('/platform-consultant-referrals', requireDelegatedAuthority('fiteatsy.client.assign', 'platform_consultant_referral', 'platform_owner'), async (req, res) => {
+  const correlationId = req.header('x-correlation-id')?.trim() || crypto.randomUUID();
+  res.setHeader('x-correlation-id', correlationId);
   const parsed = platformConsultantReferralSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'INVALID_INPUT', message: 'Platform Consultant referral contains invalid fields.', details: assignmentValidationDetails(parsed.error) });
   try {
     const actorReference = `zestiva:${actorId(req)}`;
     const result = await executeDelegatedIdempotently({ operation: 'platform_consultant_referral', key: req.header('idempotency-key') || '', execute: async () => {
-      const assignment = await createPlatformConsultantReferral({ ...parsed.data, actorUserId: null, actorReference });
+      const assignment = await createPlatformConsultantReferral({ ...parsed.data, actorUserId: null, actorReference, correlationId });
       if (!assignment) throw Object.assign(new Error('The client or Consultant Platform identity is not eligible for this assignment scope.'), { status: 400, code: 'INVALID_PLATFORM_CONSULTANT_TARGET' });
       return { assignment, connectionState: 'PENDING_CLIENT_CONNECTION', consentState: 'NOT_GRANTED' };
     }});

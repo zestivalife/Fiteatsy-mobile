@@ -79,6 +79,16 @@ const mapProfessional = (row: { id?: unknown; name?: unknown; first_name?: unkno
 };
 
 type AssignmentActor = { actorUserId: string | null; actorReference?: string | null };
+type AssignmentDiagnostic = { correlationId?: string | null };
+
+const diagnosticError = (error: unknown) => {
+  const typed = error as { code?: unknown; constraint?: unknown };
+  return {
+    exceptionClass: error instanceof Error ? error.constructor.name : 'UnknownError',
+    sqlState: typeof typed.code === 'string' && /^\d{5}$/.test(typed.code) ? typed.code : null,
+    constraint: typeof typed.constraint === 'string' ? typed.constraint : null,
+  };
+};
 
 const audit = async (input: AssignmentActor & { assignmentId: string; action: string; clientUserId: string; professionalUserId: string; professionalType: ProfessionalType; relationshipType: string; reason?: string }) => {
   await pool.query(
@@ -214,7 +224,7 @@ export const discoverExternalPracticeProfessionals = async () => {
   }));
 };
 
-export const createPlatformConsultantReferral = async (input: AssignmentActor & {
+export const createPlatformConsultantReferral = async (input: AssignmentActor & AssignmentDiagnostic & {
   clientUserId: string;
   authIdentityId: string;
   displayName: string;
@@ -224,6 +234,9 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
   allowReassignment?: boolean;
 }) => {
   const connection = await pool.connect();
+  const correlationId = input.correlationId ?? 'unavailable';
+  let stage = 'client_lookup';
+  let rolledBack = false;
   try {
     await connection.query('begin');
     const client = await connection.query(
@@ -239,6 +252,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
       await connection.query('rollback');
       return null;
     }
+    stage = 'consultant_identity_lookup';
     const existingIdentity = await connection.query(
       `select role,status,deleted_at from users where id=$1 for update`,
       [input.authIdentityId],
@@ -253,6 +267,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
         return null;
       }
     }
+    stage = 'consultant_identity_upsert';
     const timestamp = new Date().toISOString();
     await connection.query(
       `insert into users(id,name,email_normalized,email_verified_at,role,status,version,created_at,updated_at)
@@ -263,6 +278,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
          role='consultant',status='active',updated_at=excluded.updated_at`,
       [input.authIdentityId, input.displayName, input.email ?? null, timestamp],
     );
+    stage = 'existing_assignment_lookup';
     const current = await connection.query(
       `select * from consultant_client_assignments
         where client_user_id=$1 and product='FITEATSY' and status='active'
@@ -279,6 +295,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
       await connection.query('rollback');
       throw new ReassignmentRequiredError(activeAssignment);
     }
+    stage = 'reassignment';
     const previous = await connection.query(
       `update consultant_client_assignments
           set status='revoked',ends_at=now(),revoked_at=now(),revoked_by_user_id=$2,
@@ -295,6 +312,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
           row.consultant_user_id,row.professional_type,row.relationship_type,input.reason ?? 'Platform Consultant referral reassigned'],
       );
     }
+    stage = 'assignment_insert';
     const created = await connection.query(
       `insert into consultant_client_assignments
         (id,tenant_id,consultant_user_id,client_user_id,created_by_user_id,created_by_actor_reference,product,professional_type,relationship_type)
@@ -304,6 +322,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
       [crypto.randomUUID(),client.rows[0].tenant_id,input.authIdentityId,input.clientUserId,input.actorUserId,input.actorReference ?? null],
     );
     const row = created.rows[0];
+    stage = 'audit_insert';
     await connection.query(
       `insert into professional_assignment_audit_events
         (id,assignment_id,action,actor_user_id,actor_reference,client_user_id,professional_user_id,professional_type,relationship_type,reason)
@@ -311,10 +330,23 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
       [crypto.randomUUID(),row.id,input.actorUserId,input.actorReference ?? null,input.clientUserId,input.authIdentityId,
         input.reason ?? 'Platform Owner assigned Consultant Platform identity'],
     );
+    stage = 'commit';
     await connection.query('commit');
     return row;
   } catch (error) {
-    await connection.query('rollback');
+    try {
+      await connection.query('rollback');
+      rolledBack = true;
+    } catch (rollbackError) {
+      console.error('PLATFORM_CONSULTANT_REFERRAL_DIAGNOSTIC', {
+        correlationId, stage, ...diagnosticError(error), rollbackSucceeded: false,
+        rollbackExceptionClass: rollbackError instanceof Error ? rollbackError.constructor.name : 'UnknownError',
+      });
+      throw error;
+    }
+    console.error('PLATFORM_CONSULTANT_REFERRAL_DIAGNOSTIC', {
+      correlationId, stage, ...diagnosticError(error), rollbackSucceeded: rolledBack,
+    });
     throw error;
   } finally {
     connection.release();
