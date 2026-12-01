@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import React, { useState } from 'react';
+import { NavigationContainer, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { getThemeColors } from '../design/tokens';
@@ -65,10 +65,12 @@ import { useAppContext } from '../state/AppContext';
 import { MyConsultantsScreen } from '../screens/consultants/MyConsultantsScreen';
 import { ConnectConsultantScreen } from '../screens/consultants/ConnectConsultantScreen';
 import { ConsultantConnectionDetailsScreen } from '../screens/consultants/ConsultantConnectionDetailsScreen';
+import { DiscoveryProvider } from '../features/discovery';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const CareTabScreen = ConsultantBookingScreen as React.ComponentType<any>;
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 const MainTabs = () => {
   return (
@@ -94,7 +96,8 @@ const MainTabs = () => {
 };
 
 export const AppNavigation = () => {
-  const { isAuthenticated, themeMode } = useAppContext();
+  const { isAuthenticated, themeMode, authSession } = useAppContext();
+  const [activeRouteName, setActiveRouteName] = useState<string | null>('Splash');
   const palette = getThemeColors(themeMode);
   const navTheme = {
     ...DefaultTheme,
@@ -110,7 +113,13 @@ export const AppNavigation = () => {
   };
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <DiscoveryProvider accountId={authSession?.accountId ?? null} activeRouteName={activeRouteName} themeMode={themeMode}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navTheme}
+      onReady={() => setActiveRouteName(navigationRef.getCurrentRoute()?.name ?? null)}
+      onStateChange={() => setActiveRouteName(navigationRef.getCurrentRoute()?.name ?? null)}
+    >
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -179,5 +188,6 @@ export const AppNavigation = () => {
         <Stack.Screen name="Pss10Assessment" component={Pss10AssessmentScreen} />
       </Stack.Navigator>
     </NavigationContainer>
+    </DiscoveryProvider>
   );
 };

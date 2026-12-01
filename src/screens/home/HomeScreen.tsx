@@ -9,6 +9,7 @@ import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Path, Stop, Svg
 import { AppBackground } from '../../components/AppBackground';
 import { MindCheckInSheet } from '../../components/MindCheckInSheet';
 import { ConsultantAccessPrompt } from '../../components/ConsultantAccessPrompt';
+import { DiscoveryAnchor } from '../../features/discovery';
 import { HomeHealthActions } from '../../components/HomeHealthActions';
 import RecoveryStarAsset from '../../assets/fiteatsy-home/recovery-star.svg';
 import ProgressDonutChartAsset from '../../assets/fiteatsy-home/progress-donut-chart.svg';
@@ -392,15 +393,17 @@ export const HomeScreen = () => {
 
             <RecoveryTrend values={trendValues} hasData={hasTrendData} unavailableLabel={recoveryTrendUnavailableLabel} />
 
-            <RecoveryPanel
-              metrics={displayMetrics}
-              selectedMetric={selectedMetric}
-              selectedLabel={selected.label}
-              selectedScore={selected.score}
-              selectedColor={selected.color}
-              selectedState={selectedState}
-              onSelectMetric={(metric)=>{setSelectedMetric(metric);if(metric==='mind')setMindCheckInVisible(true);}}
-            />
+            <DiscoveryAnchor anchorId="home.recovery-star">
+              <RecoveryPanel
+                metrics={displayMetrics}
+                selectedMetric={selectedMetric}
+                selectedLabel={selected.label}
+                selectedScore={selected.score}
+                selectedColor={selected.color}
+                selectedState={selectedState}
+                onSelectMetric={(metric)=>{setSelectedMetric(metric);if(metric==='mind')setMindCheckInVisible(true);}}
+              />
+            </DiscoveryAnchor>
 
             <HomeHealthActions
               onMyFitness={() => navigation.navigate('HealthData', { entryContext: 'HOME' })}

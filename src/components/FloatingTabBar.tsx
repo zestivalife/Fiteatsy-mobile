@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, typography } from '../design/tokens';
 import { MainTabParamList } from '../navigation/types';
+import { DiscoveryAnchor } from '../features/discovery';
 
 const iconMap: Record<keyof MainTabParamList, { inactive: keyof typeof Ionicons.glyphMap; active: keyof typeof Ionicons.glyphMap }> = {
   Journey: { inactive: 'sparkles-outline', active: 'sparkles' },
@@ -37,14 +38,14 @@ export const FloatingTabBar = ({ state, navigation }: BottomTabBarProps) => {
               if (!isFocused && !event.defaultPrevented) navigation.navigate(route.name);
             };
 
-            return (
+            const tabButton = (
               <Pressable
                 key={route.key}
                 accessibilityRole="button"
                 accessibilityState={isFocused ? { selected: true } : {}}
                 accessibilityLabel={labelMap[routeName]}
                 onPress={onPress}
-                style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
+                style={({ pressed }) => [styles.item, routeName === 'Nutrition' && styles.discoveryTarget, pressed && styles.itemPressed]}
               >
                 <View style={styles.itemInner}>
                   <Ionicons
@@ -67,6 +68,11 @@ export const FloatingTabBar = ({ state, navigation }: BottomTabBarProps) => {
                 </View>
               </Pressable>
             );
+            return routeName === 'Nutrition' ? (
+              <DiscoveryAnchor key={route.key} anchorId="tabs.nutrition" style={styles.discoveryItem}>
+                {tabButton}
+              </DiscoveryAnchor>
+            ) : tabButton;
           })}
         </View>
       </View>
@@ -98,6 +104,13 @@ const styles = StyleSheet.create({
   item: {
     flex: 1,
     alignItems: 'center'
+  },
+  discoveryItem: {
+    flex: 1,
+    alignItems: 'center'
+  },
+  discoveryTarget: {
+    width: '100%'
   },
   itemInner: {
     width: '100%',
