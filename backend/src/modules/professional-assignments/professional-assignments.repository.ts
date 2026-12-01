@@ -237,6 +237,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
   const correlationId = input.correlationId ?? 'unavailable';
   let stage = 'client_lookup';
   let rolledBack = false;
+  let localConsultantUserId = input.authIdentityId;
   try {
     await connection.query('begin');
     const client = await connection.query(
@@ -253,9 +254,18 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
       return null;
     }
     stage = 'consultant_identity_lookup';
+    const mappedIdentity = await connection.query(
+      `select fiteatsy_user_id from external_consultant_signups
+        where auth_identity_id=$1 and fiteatsy_user_id is not null
+        order by created_at desc limit 1`,
+      [input.authIdentityId],
+    );
+    if (mappedIdentity.rowCount === 1 && mappedIdentity.rows[0].fiteatsy_user_id) {
+      localConsultantUserId = String(mappedIdentity.rows[0].fiteatsy_user_id);
+    }
     const existingIdentity = await connection.query(
       `select role,status,deleted_at from users where id=$1 for update`,
-      [input.authIdentityId],
+      [localConsultantUserId],
     );
     if (existingIdentity.rowCount) {
       const identity = existingIdentity.rows[0];
@@ -276,7 +286,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
          name=excluded.name,
          email_normalized=coalesce(users.email_normalized,excluded.email_normalized),
          role='consultant',status='active',updated_at=excluded.updated_at`,
-      [input.authIdentityId, input.displayName, input.email ?? null, timestamp],
+      [localConsultantUserId, input.displayName, input.email ?? null, timestamp],
     );
     stage = 'existing_assignment_lookup';
     const current = await connection.query(
@@ -286,7 +296,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
       [input.clientUserId],
     );
     const activeAssignment = current.rows[0] as Record<string, unknown> | undefined;
-    if (activeAssignment && String(activeAssignment.consultant_user_id) === input.authIdentityId
+    if (activeAssignment && String(activeAssignment.consultant_user_id) === localConsultantUserId
       && String(activeAssignment.relationship_type) === 'PLATFORM_CONSULTANT_REFERRAL') {
       await connection.query('commit');
       return activeAssignment;
@@ -319,7 +329,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
        values($1,$2,$3,$4,$5,$6,'FITEATSY','CONSULTANT','PLATFORM_CONSULTANT_REFERRAL')
        on conflict(tenant_id,consultant_user_id,client_user_id,scope) where status='active'
        do update set updated_at=now() returning *`,
-      [crypto.randomUUID(),client.rows[0].tenant_id,input.authIdentityId,input.clientUserId,input.actorUserId,input.actorReference ?? null],
+      [crypto.randomUUID(),client.rows[0].tenant_id,localConsultantUserId,input.clientUserId,input.actorUserId,input.actorReference ?? null],
     );
     const row = created.rows[0];
     stage = 'audit_insert';
@@ -327,7 +337,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
       `insert into professional_assignment_audit_events
         (id,assignment_id,action,actor_user_id,actor_reference,client_user_id,professional_user_id,professional_type,relationship_type,reason)
        values($1,$2,'CREATED',$3,$4,$5,$6,'CONSULTANT','PLATFORM_CONSULTANT_REFERRAL',$7)`,
-      [crypto.randomUUID(),row.id,input.actorUserId,input.actorReference ?? null,input.clientUserId,input.authIdentityId,
+      [crypto.randomUUID(),row.id,input.actorUserId,input.actorReference ?? null,input.clientUserId,localConsultantUserId,
         input.reason ?? 'Platform Owner assigned Consultant Platform identity'],
     );
     stage = 'commit';
