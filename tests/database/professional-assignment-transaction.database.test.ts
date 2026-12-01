@@ -6,6 +6,7 @@ import { getPool } from '../../backend/src/db/pool.js';
 import {
   createProfessionalAssignmentsBatch,
   createExternalPracticeReferral,
+  createPlatformConsultantReferral,
   createSeniorDelegatedAssignmentsBatch,
   listProfessionalAssignments,
   ReassignmentRequiredError,
@@ -13,6 +14,60 @@ import {
 } from '../../backend/src/modules/professional-assignments/professional-assignments.repository.js';
 
 const databaseTest = process.env.DATABASE_URL ? test : test.skip;
+
+databaseTest('platform consultant administrative assignment resolves client tenant and preserves access boundaries', async () => {
+  resetMigrationStateForTests();
+  await migrateDatabase();
+  const pool = getPool();
+  const clientTenantId = randomUUID();
+  const consultantTenantId = randomUUID();
+  const clientId = randomUUID();
+  const consultantId = randomUUID();
+  const actorReference = `zestiva:platform-assignment-${randomUUID()}`;
+  try {
+    await pool.query(`insert into tenants (id,name,slug,tenant_type,status) values
+      ($1,'Client tenant',$2,'PRACTICE','active'),($3,'Consultant tenant',$4,'PRACTICE','active')`,
+      [clientTenantId, `client-${clientTenantId}`, consultantTenantId, `consultant-${consultantTenantId}`]);
+    await pool.query(`insert into users (id,name,email_normalized,role,status,account_purpose) values
+      ($1,'Platform Consultant',$2,'consultant','active','QA_TEST'),
+      ($3,'Assigned Client',$4,'user','active','QA_TEST')`,
+      [consultantId, `platform-${consultantId}@example.test`, clientId, `client-${clientId}@example.test`]);
+    await pool.query(`insert into tenant_memberships (id,tenant_id,user_id,tenant_role,status,joined_at,created_at,updated_at) values
+      ($1,$2,$3,'CONSULTANT','active',now(),now(),now()),($4,$5,$3,'CONSULTANT','active',now(),now(),now()),
+      ($6,$2,$7,'CLIENT','active',now(),now(),now())`,
+      [randomUUID(), consultantTenantId, consultantId, randomUUID(), clientTenantId, randomUUID(), clientId]);
+    await pool.query(`insert into fiteatsy_clients (id,tenant_id,fiteatsy_client_id,account_user_id,status)
+      values ($1,$2,$3,$4,'active')`, [randomUUID(), clientTenantId, `platform-client-${clientId}`, clientId]);
+    await pool.query(`insert into external_consultant_signups
+      (id,auth_identity_id,fiteatsy_user_id,email_normalized,account_type,signup_state,tenant_id,owner_membership_id,idempotency_key,created_by_reference)
+      values ($1,$2,$3,$4,'INDEPENDENT_CONSULTANT','READY',$5,$6,$7,'PLATFORM_ASSIGNMENT_TEST')`,
+      [randomUUID(), consultantId, consultantId, `platform-${consultantId}@example.test`, consultantTenantId, randomUUID(), randomUUID()]);
+
+    const input = { actorUserId: null, actorReference, clientUserId: clientId, authIdentityId: consultantId, displayName: 'Platform Consultant', professionalType: 'CONSULTANT' };
+    const created = await createPlatformConsultantReferral(input);
+    assert.equal(created?.tenant_id, clientTenantId);
+    assert.equal(created?.consultant_user_id, consultantId);
+    const retry = await createPlatformConsultantReferral(input);
+    assert.equal(retry?.id, created?.id);
+    const persisted = await pool.query(`select tenant_id,consultant_user_id,client_user_id,relationship_type from consultant_client_assignments where id=$1`, [created?.id]);
+    assert.deepEqual(persisted.rows[0], { tenant_id: clientTenantId, consultant_user_id: consultantId, client_user_id: clientId, relationship_type: 'PLATFORM_CONSULTANT_REFERRAL' });
+    const membershipCount = await pool.query(`select count(*)::int as count from tenant_memberships where user_id=$1`, [consultantId]);
+    assert.equal(membershipCount.rows[0].count, 2);
+    const consentCount = await pool.query(`select count(*)::int as count from consultant_access_consents where client_id in (select id from fiteatsy_clients where account_user_id=$1)`, [clientId]);
+    assert.equal(consentCount.rows[0].count, 0);
+    await pool.query(`update users set status='inactive' where id=$1`, [consultantId]);
+    assert.equal(await createPlatformConsultantReferral(input), null);
+  } finally {
+    await pool.query('delete from professional_assignment_audit_events where client_user_id=$1', [clientId]);
+    await pool.query('delete from consultant_client_assignments where client_user_id=$1', [clientId]);
+    await pool.query('delete from external_consultant_signups where fiteatsy_user_id=$1', [consultantId]);
+    await pool.query('delete from consultant_access_consents where client_id in (select id from fiteatsy_clients where account_user_id=$1)', [clientId]);
+    await pool.query('delete from fiteatsy_clients where account_user_id=$1', [clientId]);
+    await pool.query('delete from tenant_memberships where user_id in ($1,$2)', [clientId, consultantId]);
+    await pool.query('delete from users where id in ($1,$2)', [clientId, consultantId]);
+    await pool.query('delete from tenants where id in ($1,$2)', [clientTenantId, consultantTenantId]);
+  }
+});
 
 databaseTest('batch assignment uses text-backed canonical identities atomically', async () => {
   resetMigrationStateForTests();
