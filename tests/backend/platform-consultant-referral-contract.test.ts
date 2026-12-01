@@ -20,13 +20,25 @@ test('platform Consultant referral accepts exact canonical Auth identity only', 
 
 test('platform Consultant assignment preserves tenant and consent boundaries', () => {
   assert.match(repository, /PLATFORM_CONSULTANT_REFERRAL/);
-  assert.match(repository, /ZESTIVA_TENANT_ID/);
-  assert.match(repository, /ensureCanonicalZestivaMembership/);
-  assert.match(repository, /external_consultant_signups[\s\S]*auth_identity_id=\$1 or fiteatsy_user_id=\$1/);
+  assert.match(repository, /fiteatsy\.tenant_id/);
+  assert.doesNotMatch(repository, /ZESTIVA_TENANT_ID/);
+  assert.doesNotMatch(repository, /ensureCanonicalZestivaMembership/);
+  assert.doesNotMatch(repository, /foreignMembership/);
   assert.match(repository, /allowedRoles = new Set\(\['consultant', 'practitioner', 'dietician', 'senior_consultant'\]\)/);
-  assert.match(repository, /tenant_id<>\$2/);
   assert.doesNotMatch(repository, /createPlatformConsultantReferral[\s\S]*external_fiteatsy_consents/);
   assert.doesNotMatch(repository, /createPlatformConsultantReferral[\s\S]*external_fiteatsy_connections/);
+  assert.match(routes, /connectionState: 'PENDING_CLIENT_CONNECTION'/);
+  assert.match(routes, /consentState: 'NOT_GRANTED'/);
+});
+
+test('administrative platform assignment does not require external-signup or client-consent state', () => {
+  const platformStart = repository.indexOf('export const createPlatformConsultantReferral');
+  const platformEnd = repository.indexOf('export const createExternalPracticeReferral');
+  const platformSource = repository.slice(platformStart, platformEnd);
+  assert.doesNotMatch(platformSource, /external_consultant_signups/);
+  assert.doesNotMatch(repository, /external_fiteatsy_consents/);
+  assert.match(platformSource, /client\.rows\[0\]\.tenant_id,input\.authIdentityId/);
+  assert.match(platformSource, /client\.rows\[0\]\.tenant_id/);
   assert.match(routes, /connectionState: 'PENDING_CLIENT_CONNECTION'/);
   assert.match(routes, /consentState: 'NOT_GRANTED'/);
 });

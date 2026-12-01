@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 import { pool } from '../../db/pool.js';
-import { ensureCanonicalZestivaMembership, ZESTIVA_TENANT_ID } from '../tenancy/tenant-context.js';
 
 export const PROFESSIONAL_TYPES = ['CONSULTANT', 'PRACTITIONER', 'MENTOR'] as const;
 export type ProfessionalType = typeof PROFESSIONAL_TYPES[number];
@@ -227,15 +226,6 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
   const connection = await pool.connect();
   try {
     await connection.query('begin');
-    const externalIdentity = await connection.query(
-      `select 1 from external_consultant_signups
-        where auth_identity_id=$1 or fiteatsy_user_id=$1 limit 1`,
-      [input.authIdentityId],
-    );
-    if (externalIdentity.rowCount) {
-      await connection.query('rollback');
-      return null;
-    }
     const client = await connection.query(
       `select account.id, fiteatsy.tenant_id
          from users account
@@ -245,7 +235,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
           and lower(coalesce(account.status,''))='active'`,
       [input.clientUserId],
     );
-    if (client.rowCount !== 1 || String(client.rows[0].tenant_id) !== ZESTIVA_TENANT_ID) {
+    if (client.rowCount !== 1 || !client.rows[0].tenant_id) {
       await connection.query('rollback');
       return null;
     }
@@ -262,16 +252,6 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
         await connection.query('rollback');
         return null;
       }
-      const foreignMembership = await connection.query(
-        `select 1 from tenant_memberships
-          where user_id=$1 and status='active' and removed_at is null and tenant_id<>$2
-          limit 1`,
-        [input.authIdentityId, ZESTIVA_TENANT_ID],
-      );
-      if (foreignMembership.rowCount) {
-        await connection.query('rollback');
-        return null;
-      }
     }
     const timestamp = new Date().toISOString();
     await connection.query(
@@ -283,7 +263,6 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
          role='consultant',status='active',updated_at=excluded.updated_at`,
       [input.authIdentityId, input.displayName, input.email ?? null, timestamp],
     );
-    await ensureCanonicalZestivaMembership(input.authIdentityId, 'CONSULTANT', connection);
     const current = await connection.query(
       `select * from consultant_client_assignments
         where client_user_id=$1 and product='FITEATSY' and status='active'
@@ -322,7 +301,7 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
        values($1,$2,$3,$4,$5,$6,'FITEATSY','CONSULTANT','PLATFORM_CONSULTANT_REFERRAL')
        on conflict(tenant_id,consultant_user_id,client_user_id,scope) where status='active'
        do update set updated_at=now() returning *`,
-      [crypto.randomUUID(),ZESTIVA_TENANT_ID,input.authIdentityId,input.clientUserId,input.actorUserId,input.actorReference ?? null],
+      [crypto.randomUUID(),client.rows[0].tenant_id,input.authIdentityId,input.clientUserId,input.actorUserId,input.actorReference ?? null],
     );
     const row = created.rows[0];
     await connection.query(
