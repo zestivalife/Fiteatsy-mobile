@@ -9,7 +9,7 @@ import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Path, Stop, Svg
 import { AppBackground } from '../../components/AppBackground';
 import { MindCheckInSheet } from '../../components/MindCheckInSheet';
 import { ConsultantAccessPrompt } from '../../components/ConsultantAccessPrompt';
-import { DiscoveryAnchor } from '../../features/discovery';
+import { DiscoveryAnchor, useDiscovery } from '../../features/discovery';
 import { HomeHealthActions } from '../../components/HomeHealthActions';
 import RecoveryStarAsset from '../../assets/fiteatsy-home/recovery-star.svg';
 import ProgressDonutChartAsset from '../../assets/fiteatsy-home/progress-donut-chart.svg';
@@ -171,6 +171,7 @@ const arcGradientForMetric = (key: MetricKey) => {
 };
 
 export const HomeScreen = () => {
+  const discovery = useDiscovery();
   const navigation = useNavigation<Nav>();
   const health = useCanonicalHealthSyncCoordinator();
   const {
@@ -401,7 +402,7 @@ export const HomeScreen = () => {
                 selectedScore={selected.score}
                 selectedColor={selected.color}
                 selectedState={selectedState}
-                onSelectMetric={(metric)=>{setSelectedMetric(metric);if(metric==='mind')setMindCheckInVisible(true);}}
+                onSelectMetric={(metric)=>{setSelectedMetric(metric);discovery.emit({name:'recovery-star-engaged'});if(metric==='mind')setMindCheckInVisible(true);}}
               />
             </DiscoveryAnchor>
 

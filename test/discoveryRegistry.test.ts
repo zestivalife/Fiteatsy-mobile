@@ -19,6 +19,7 @@ describe('discovery registry', () => {
   it('registers only the approved Recovery Star and Nutrition targets', () => {
     const flow = getDiscoveryFlow('home-health-intelligence');
     expect(flow?.steps.map((step) => step.anchorId)).toEqual(['home.recovery-star', 'tabs.nutrition']);
+    expect(flow?.steps[0].completion).toEqual({ type: 'event', eventName: 'recovery-star-engaged' });
     expect(flow?.steps[1].completion).toEqual({ type: 'route-visible', routeName: 'Nutrition' });
   });
 });

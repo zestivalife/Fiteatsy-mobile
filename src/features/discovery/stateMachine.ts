@@ -3,14 +3,14 @@ import type { DiscoveryEvent, DiscoveryFlow, DiscoverySession } from './types';
 export type DiscoveryMachineState =
   | { status: 'idle' }
   | { status: 'active'; session: DiscoverySession }
-  | { status: 'paused'; session: DiscoverySession; reason: 'anchor-unavailable' | 'route-mismatch' | 'app-inactive' }
+  | { status: 'paused'; session: DiscoverySession; reason: 'anchor-unavailable' | 'route-mismatch' | 'app-inactive' | 'keyboard-visible' }
   | { status: 'completed'; flowId: string }
   | { status: 'skipped'; flowId: string };
 
 export type DiscoveryMachineAction =
   | { type: 'START'; flowId: string; mode: DiscoverySession['mode']; stepIndex?: number }
   | { type: 'EVENT'; flow: DiscoveryFlow; event: DiscoveryEvent }
-  | { type: 'PAUSE'; reason: 'anchor-unavailable' | 'route-mismatch' | 'app-inactive' }
+  | { type: 'PAUSE'; reason: 'anchor-unavailable' | 'route-mismatch' | 'app-inactive' | 'keyboard-visible' }
   | { type: 'RESUME' }
   | { type: 'SKIP' }
   | { type: 'STOP' };

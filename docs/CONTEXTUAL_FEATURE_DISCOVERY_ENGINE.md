@@ -26,7 +26,7 @@ The implementation is additive under `src/features/discovery`:
 - typed flow and step registry;
 - deterministic state machine;
 - account-scoped AsyncStorage progress;
-- once-per-local-day scheduling for at most three incomplete exposure days;
+- durable account-global, once-per-local-day automatic scheduling for at most three incomplete exposure days;
 - real-anchor measurement with bounded retry and graceful pause;
 - circular masked coach mark, spotlight and ripple animation;
 - reduced-motion and accessibility announcements;
@@ -35,8 +35,9 @@ The implementation is additive under `src/features/discovery`:
 - privacy-safe analytics callback containing only flow/step identifiers.
 
 The overlay never duplicates the target or calls its business handler. The original
-control remains visible through the SVG mask and receives the original touch. The
-anchor observes that touch, while route or domain events establish completion.
+control remains visible through the SVG mask and receives the original touch. Raw
+touch-end, drag, scroll and cancelled gestures are ignored; existing confirmed route
+or domain events establish completion.
 
 ## Authorised protected integration
 
@@ -57,7 +58,7 @@ existing `Nutrition` route becoming visible after the original tab handler runs.
 
 | Feature | Route | Existing component/action | Proposed anchor and trigger | Eligibility | Completion | Classification |
 | --- | --- | --- | --- | --- | --- | --- |
-| Recovery Star | `Journey` | `RecoveryPanel`; select an existing domain | `home.recovery-star`; first eligible Home visit | Authenticated account, measurable target | Existing target interaction | `INTEGRATED` |
+| Recovery Star | `Journey` | `RecoveryPanel`; select an existing domain | `home.recovery-star`; first eligible Home visit | Authenticated account, measurable target | Existing metric selection handler emits confirmed domain event | `INTEGRATED` |
 | Nutrition | `Nutrition` | `FloatingTabBar`; open Nutrition hub and meal tracking | `tabs.nutrition`; second initial-flow step | Authenticated account, measurable tab | `Nutrition` route visible | `INTEGRATED` |
 | Manual replay | `HelpSupport` → `Journey` | Help row; replays initial guidance | Existing Help row | Authenticated account | Starts manual flow without exposure mutation | `INTEGRATED` |
 | Health data connections | `HealthData`, `ConnectedHealth` | Existing sync/connect controls | Health connection CTA | Platform available and not connected | Existing successful connection event | `SEALED_INTEGRATION_REQUIRES_APPROVAL` |
@@ -89,12 +90,18 @@ Progress is local and account-scoped in AsyncStorage. It survives ordinary proce
 termination and restart, but cross-device and reinstall enforcement are not
 guaranteed because MP-CFD-002 prohibits a backend contract or migration.
 
+The daily automatic-session claim is also durable and account-scoped. It serialises
+concurrent triggers within one running JavaScript process and survives remounts and
+process restart. As local-only state, it cannot coordinate two devices and is lost
+when application storage is removed.
+
 ## Feature flag
 
-`EXPO_PUBLIC_CONTEXTUAL_DISCOVERY_ENABLED=false` independently disables automatic
-and manual sessions. The authorised candidate defaults to enabled. When disabled,
-the provider renders no overlay or animation and the original target handlers remain
-the sole source of business and navigation actions.
+The engine defaults disabled. Only
+`EXPO_PUBLIC_CONTEXTUAL_DISCOVERY_ENABLED=true` enables automatic and manual
+sessions. When disabled, the provider performs no progress or daily-session writes,
+renders no overlay or animation, and the original target handlers remain the sole
+source of business and navigation actions.
 
 ## Visual reference status
 

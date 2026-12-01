@@ -35,6 +35,12 @@ export type DiscoveryProgress = {
   updatedAt: string;
 };
 
+export type DiscoveryDailySession = {
+  accountId: string;
+  localDay: string;
+  startedAt: string;
+};
+
 export type DiscoverySession = {
   flowId: DiscoveryFlowId;
   stepIndex: number;

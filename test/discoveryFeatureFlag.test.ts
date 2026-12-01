@@ -7,15 +7,19 @@ describe('contextual discovery feature flag', () => {
     jest.resetModules();
   });
 
-  it('is enabled by default for the authorised candidate', () => {
+  it('is disabled by default for release safety', () => {
     delete process.env.EXPO_PUBLIC_CONTEXTUAL_DISCOVERY_ENABLED;
     jest.isolateModules(() => {
-      expect(require('../src/features/discovery/featureFlag').DISCOVERY_ENGINE_ENABLED).toBe(true);
+      expect(require('../src/features/discovery/featureFlag').DISCOVERY_ENGINE_ENABLED).toBe(false);
     });
   });
 
-  it('fails closed when independently disabled', () => {
-    process.env.EXPO_PUBLIC_CONTEXTUAL_DISCOVERY_ENABLED = 'false';
+  it('is enabled only by the explicit approved value', () => {
+    process.env.EXPO_PUBLIC_CONTEXTUAL_DISCOVERY_ENABLED = 'true';
+    jest.isolateModules(() => {
+      expect(require('../src/features/discovery/featureFlag').DISCOVERY_ENGINE_ENABLED).toBe(true);
+    });
+    process.env.EXPO_PUBLIC_CONTEXTUAL_DISCOVERY_ENABLED = 'TRUE';
     jest.isolateModules(() => {
       expect(require('../src/features/discovery/featureFlag').DISCOVERY_ENGINE_ENABLED).toBe(false);
     });

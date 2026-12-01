@@ -8,11 +8,10 @@ export type DiscoveryAnchorHandle = {
 
 type Props = ViewProps & {
   anchorId: string;
-  onTargetPress?: (anchorId: string) => void;
 };
 
 export const DiscoveryAnchor = forwardRef<DiscoveryAnchorHandle, Props>(
-  ({ anchorId, onTargetPress, children, ...viewProps }, forwardedRef) => {
+  ({ anchorId, children, ...viewProps }, forwardedRef) => {
     const viewRef = useRef<View>(null);
     const handleRef = useRef<DiscoveryAnchorHandle | null>(null);
     const discovery = useDiscovery();
@@ -37,10 +36,6 @@ export const DiscoveryAnchor = forwardRef<DiscoveryAnchorHandle, Props>(
       <View
         ref={viewRef}
         collapsable={false}
-        onTouchEndCapture={() => {
-          discovery.emit({ name: 'target-press', anchorId });
-          onTargetPress?.(anchorId);
-        }}
         {...viewProps}
       >
         {children}

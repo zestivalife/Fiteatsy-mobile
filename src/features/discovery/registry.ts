@@ -15,7 +15,7 @@ export const discoveryFlows: readonly DiscoveryFlow[] = [
         routeName: 'Journey',
         title: 'How are you doing today?',
         body: 'Explore your Recovery Star to understand what may be affecting your recovery.',
-        completion: { type: 'target-press' }
+        completion: { type: 'event', eventName: 'recovery-star-engaged' }
       },
       {
         id: 'nutrition-tab',

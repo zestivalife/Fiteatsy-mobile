@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, StyleSheet } from 'react-native';
+import { AccessibilityInfo, AppState, Keyboard, StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { ThemeMode } from '../../types';
 import { CircularCoachMarkOverlay } from './CircularCoachMarkOverlay';
@@ -7,7 +7,7 @@ import type { DiscoveryAnchorHandle } from './DiscoveryAnchor';
 import { DISCOVERY_ENGINE_ENABLED, DISCOVERY_MEASUREMENT_ATTEMPTS, DISCOVERY_MEASUREMENT_DELAY_MS } from './featureFlag';
 import { discoveryFlows, getDiscoveryFlow } from './registry';
 import { chooseAutomaticFlow, localDayKey } from './scheduler';
-import { createDiscoveryProgress, readDiscoveryProgress, recordExposureDay, recordFlowCompletion, recordSkippedDay, recordStepCompletion, writeDiscoveryProgress } from './progressStore';
+import { claimAutomaticDiscoverySession, createDiscoveryProgress, readDiscoveryProgress, recordExposureDay, recordFlowCompletion, recordSkippedDay, recordStepCompletion, writeDiscoveryProgress } from './progressStore';
 import { discoveryMachineReducer } from './stateMachine';
 import type { AnchorRect, DiscoveryAnalyticsEvent, DiscoveryEvent, DiscoveryProgress } from './types';
 
@@ -35,9 +35,11 @@ type Props = {
 
 export const DiscoveryProvider = ({ accountId, activeRouteName, themeMode, onAnalyticsEvent, children }: Props) => {
   const [machine, dispatch] = useReducer(discoveryMachineReducer, { status: 'idle' });
-  const [target, setTarget] = useState<AnchorRect | null>(null);
+  const [measuredTarget, setMeasuredTarget] = useState<{ stepId: string; rect: AnchorRect } | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [appIsActive, setAppIsActive] = useState(AppState.currentState === 'active');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const viewport = useWindowDimensions();
   const anchors = useRef(new Map<string, DiscoveryAnchorHandle>());
   const progress = useRef<Record<string, DiscoveryProgress | null>>({});
   const accountGeneration = useRef(0);
@@ -46,6 +48,7 @@ export const DiscoveryProvider = ({ accountId, activeRouteName, themeMode, onAna
   const activeSession = machine.status === 'active' || machine.status === 'paused' ? machine.session : null;
   const activeFlow = activeSession ? getDiscoveryFlow(activeSession.flowId) : null;
   const activeStep = activeFlow?.steps[activeSession?.stepIndex ?? -1] ?? null;
+  const target = measuredTarget && measuredTarget.stepId === activeStep?.id ? measuredTarget.rect : null;
 
   const registerAnchor = useCallback((anchorId: string, anchor: DiscoveryAnchorHandle | null) => {
     if (anchor) anchors.current.set(anchorId, anchor);
@@ -103,9 +106,15 @@ export const DiscoveryProvider = ({ accountId, activeRouteName, themeMode, onAna
   }, []);
 
   useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
+
+  useEffect(() => {
     accountGeneration.current += 1;
     const generation = accountGeneration.current;
-    setTarget(null);
+    setMeasuredTarget(null);
     dispatch({ type: 'STOP' });
     progress.current = {};
     exposureRecordedForSession.current = false;
@@ -118,7 +127,8 @@ export const DiscoveryProvider = ({ accountId, activeRouteName, themeMode, onAna
         const dayKey = localDayKey(new Date());
         const selected = chooseAutomaticFlow(discoveryFlows, progress.current, dayKey, false);
         if (!selected) return;
-        if (generation === accountGeneration.current) {
+        const claimed = await claimAutomaticDiscoverySession(accountId, dayKey, new Date().toISOString());
+        if (generation === accountGeneration.current && claimed) {
           const completed = progress.current[selected.id]?.completedStepIds ?? [];
           const firstIncomplete = selected.steps.findIndex((step) => !completed.includes(step.id));
           exposureRecordedForSession.current = false;
@@ -138,25 +148,26 @@ export const DiscoveryProvider = ({ accountId, activeRouteName, themeMode, onAna
   useEffect(() => {
     let cancelled = false;
     if (!activeStep || machine.status === 'completed' || machine.status === 'skipped') {
-      setTarget(null);
+      setMeasuredTarget(null);
       return;
     }
-    if (!appIsActive) {
-      setTarget(null);
-      if (machine.status === 'active') dispatch({ type: 'PAUSE', reason: 'app-inactive' });
+    if (!appIsActive || keyboardVisible) {
+      setMeasuredTarget(null);
+      if (machine.status === 'active') dispatch({ type: 'PAUSE', reason: keyboardVisible ? 'keyboard-visible' : 'app-inactive' });
       return;
     }
     if (activeRouteName !== activeStep.routeName) {
-      setTarget(null);
+      setMeasuredTarget(null);
       if (machine.status === 'active') dispatch({ type: 'PAUSE', reason: 'route-mismatch' });
       return;
     }
+    setMeasuredTarget(null);
     void (async () => {
       for (let attempt = 0; attempt < DISCOVERY_MEASUREMENT_ATTEMPTS && !cancelled; attempt += 1) {
         try {
           const measured = await anchors.current.get(activeStep.anchorId)?.measure();
           if (measured && !cancelled) {
-            setTarget(measured);
+            setMeasuredTarget({ stepId: activeStep.id, rect: measured });
             if (activeSession?.mode === 'automatic' && accountId && activeFlow && !exposureRecordedForSession.current) {
               const now = new Date().toISOString();
               const current = progress.current[activeFlow.id] ?? createDiscoveryProgress(accountId, activeFlow, now);
@@ -172,13 +183,13 @@ export const DiscoveryProvider = ({ accountId, activeRouteName, themeMode, onAna
         await delay(DISCOVERY_MEASUREMENT_DELAY_MS);
       }
       if (!cancelled) {
-        setTarget(null);
+        setMeasuredTarget(null);
         if (machine.status === 'active') dispatch({ type: 'PAUSE', reason: 'anchor-unavailable' });
         onAnalyticsEvent?.({ name: 'anchor_unavailable', flowId: activeFlow?.id ?? 'unknown', stepId: activeStep.id, mode: activeSession?.mode });
       }
     })();
     return () => { cancelled = true; };
-  }, [accountId, activeFlow, activeRouteName, activeSession?.mode, activeStep, appIsActive, machine.status, onAnalyticsEvent, persistProgress]);
+  }, [accountId, activeFlow, activeRouteName, activeSession?.mode, activeStep, appIsActive, keyboardVisible, machine.status, onAnalyticsEvent, persistProgress, viewport.height, viewport.width]);
 
   const skip = useCallback(() => {
     if (!accountId || !activeFlow) return;
@@ -187,7 +198,7 @@ export const DiscoveryProvider = ({ accountId, activeRouteName, themeMode, onAna
     void persistProgress(recordSkippedDay(current, localDayKey(new Date()), now));
     onAnalyticsEvent?.({ name: 'session_skipped', flowId: activeFlow.id, mode: activeSession?.mode });
     dispatch({ type: 'SKIP' });
-    setTarget(null);
+    setMeasuredTarget(null);
   }, [accountId, activeFlow, activeSession?.mode, onAnalyticsEvent, persistProgress]);
 
   const value = useMemo<DiscoveryContextValue>(() => ({ registerAnchor, emit, replay }), [emit, registerAnchor, replay]);

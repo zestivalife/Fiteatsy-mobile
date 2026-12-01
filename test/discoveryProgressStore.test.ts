@@ -5,7 +5,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createDiscoveryProgress,
+  claimAutomaticDiscoverySession,
   discoveryProgressKey,
+  readDiscoveryDailySession,
   readDiscoveryProgress,
   recordExposureDay,
   recordFlowCompletion,
@@ -51,5 +53,21 @@ describe('discovery progress persistence', () => {
     const obsolete = { ...createDiscoveryProgress('account-a', flow, '2026-11-30T08:00:00.000Z'), flowVersion: 0 };
     await AsyncStorage.setItem(discoveryProgressKey('account-a', flow.id), JSON.stringify(obsolete));
     expect(await readDiscoveryProgress('account-a', flow)).toBeNull();
+  });
+
+  it('durably claims at most one automatic session per account and local day', async () => {
+    const claims = await Promise.all([
+      claimAutomaticDiscoverySession('account-a', '2026-11-30', '2026-11-30T08:00:00.000Z'),
+      claimAutomaticDiscoverySession('account-a', '2026-11-30', '2026-11-30T08:00:01.000Z'),
+      claimAutomaticDiscoverySession('account-a', '2026-11-30', '2026-11-30T08:00:02.000Z')
+    ]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    expect(await readDiscoveryDailySession('account-a')).toEqual({
+      accountId: 'account-a',
+      localDay: '2026-11-30',
+      startedAt: '2026-11-30T08:00:00.000Z'
+    });
+    expect(await claimAutomaticDiscoverySession('account-a', '2026-12-01', '2026-12-01T08:00:00.000Z')).toBe(true);
+    expect(await claimAutomaticDiscoverySession('account-b', '2026-11-30', '2026-11-30T08:00:00.000Z')).toBe(true);
   });
 });

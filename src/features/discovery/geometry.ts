@@ -11,6 +11,19 @@ export type CoachMarkGeometry = {
   textTop: number;
 };
 
+export const canResolveCoachMarkGeometry = (
+  target: AnchorRect,
+  viewport: { width: number; height: number },
+  safeArea: { top: number; bottom: number }
+) => viewport.width >= 280
+  && viewport.height >= 480
+  && target.width > 0
+  && target.height > 0
+  && target.x < viewport.width
+  && target.y < viewport.height - safeArea.bottom
+  && target.x + target.width > 0
+  && target.y + target.height > safeArea.top;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export const calculateCoachMarkGeometry = (
@@ -28,7 +41,9 @@ export const calculateCoachMarkGeometry = (
   const outerCenterX = clamp(targetCenterX, viewport.width * 0.22, viewport.width * 0.78);
   const safeTop = safeArea.top + 16;
   const safeBottom = viewport.height - safeArea.bottom - 16;
-  const intendedTextTop = preferBelow ? targetCenterY + spotlightRadius + 28 : outerCenterY - outerRadius * 0.35;
+  const intendedTextTop = preferBelow
+    ? targetCenterY + spotlightRadius + 28
+    : targetCenterY - spotlightRadius - 164;
   return {
     targetCenterX,
     targetCenterY,
@@ -37,6 +52,6 @@ export const calculateCoachMarkGeometry = (
     outerCenterY,
     outerRadius,
     textWidth: Math.min(viewport.width - 48, outerRadius * 1.35),
-    textTop: clamp(intendedTextTop, safeTop, safeBottom - 150)
+    textTop: clamp(intendedTextTop, safeTop, safeBottom - 164)
   };
 };

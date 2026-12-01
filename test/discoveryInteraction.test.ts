@@ -17,7 +17,7 @@ describe('discovery target interaction', () => {
     mockEmit.mockClear();
   });
 
-  it('observes the target gesture while executing the original handler exactly once', () => {
+  it('leaves the original press handler intact without treating raw touch-end as completion', () => {
     const originalHandler = jest.fn();
     const view = render(
       React.createElement(
@@ -32,9 +32,24 @@ describe('discovery target interaction', () => {
     );
     fireEvent(view.getByTestId('nutrition-anchor'), 'touchEndCapture');
     fireEvent.press(view.getByTestId('nutrition-target'));
-    expect(mockEmit).toHaveBeenCalledTimes(1);
-    expect(mockEmit).toHaveBeenCalledWith({ name: 'target-press', anchorId: 'tabs.nutrition' });
+    expect(mockEmit).not.toHaveBeenCalled();
     expect(originalHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not complete from scroll, drag or cancelled touch signals', () => {
+    const view = render(
+      React.createElement(
+        DiscoveryAnchor,
+        { anchorId: 'home.recovery-star', testID: 'recovery-anchor' },
+        React.createElement(Text, null, 'Recovery Star')
+      )
+    );
+    const anchor = view.getByTestId('recovery-anchor');
+    fireEvent(anchor, 'touchStart');
+    fireEvent(anchor, 'touchMove');
+    fireEvent(anchor, 'touchCancel');
+    fireEvent(anchor, 'touchEnd');
+    expect(mockEmit).not.toHaveBeenCalled();
   });
 
   it('registers and unregisters the real measurement anchor', () => {
