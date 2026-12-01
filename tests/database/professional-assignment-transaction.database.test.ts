@@ -23,6 +23,7 @@ databaseTest('platform consultant administrative assignment resolves client tena
   const consultantTenantId = randomUUID();
   const clientId = randomUUID();
   const consultantId = randomUUID();
+  const consultantMembershipId = randomUUID();
   const actorReference = `zestiva:platform-assignment-${randomUUID()}`;
   try {
     await pool.query(`insert into tenants (id,name,slug,tenant_type,status) values
@@ -35,13 +36,13 @@ databaseTest('platform consultant administrative assignment resolves client tena
     await pool.query(`insert into tenant_memberships (id,tenant_id,user_id,tenant_role,status,joined_at,created_at,updated_at) values
       ($1,$2,$3,'CONSULTANT','active',now(),now(),now()),($4,$5,$3,'CONSULTANT','active',now(),now(),now()),
       ($6,$2,$7,'CLIENT','active',now(),now(),now())`,
-      [randomUUID(), consultantTenantId, consultantId, randomUUID(), clientTenantId, randomUUID(), clientId]);
+      [consultantMembershipId, consultantTenantId, consultantId, randomUUID(), clientTenantId, randomUUID(), clientId]);
     await pool.query(`insert into fiteatsy_clients (id,tenant_id,fiteatsy_client_id,account_user_id,status)
       values ($1,$2,$3,$4,'active')`, [randomUUID(), clientTenantId, `platform-client-${clientId}`, clientId]);
     await pool.query(`insert into external_consultant_signups
       (id,auth_identity_id,fiteatsy_user_id,email_normalized,account_type,signup_state,tenant_id,owner_membership_id,idempotency_key,created_by_reference)
       values ($1,$2,$3,$4,'INDEPENDENT_CONSULTANT','READY',$5,$6,$7,'PLATFORM_ASSIGNMENT_TEST')`,
-      [randomUUID(), consultantId, consultantId, `platform-${consultantId}@example.test`, consultantTenantId, randomUUID(), randomUUID()]);
+      [randomUUID(), consultantId, consultantId, `platform-${consultantId}@example.test`, consultantTenantId, consultantMembershipId, randomUUID()]);
 
     const input = { actorUserId: null, actorReference, clientUserId: clientId, authIdentityId: consultantId, displayName: 'Platform Consultant', professionalType: 'CONSULTANT' };
     const created = await createPlatformConsultantReferral(input);
