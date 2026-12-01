@@ -22,7 +22,8 @@ databaseTest('platform consultant administrative assignment resolves client tena
   const clientTenantId = randomUUID();
   const consultantTenantId = randomUUID();
   const clientId = randomUUID();
-  const consultantId = randomUUID();
+  const authConsultantId = randomUUID();
+  const consultantId = `ext_${randomUUID()}`;
   const consultantMembershipId = randomUUID();
   const actorReference = `zestiva:platform-assignment-${randomUUID()}`;
   try {
@@ -42,12 +43,14 @@ databaseTest('platform consultant administrative assignment resolves client tena
     await pool.query(`insert into external_consultant_signups
       (id,auth_identity_id,fiteatsy_user_id,email_normalized,account_type,signup_state,tenant_id,owner_membership_id,idempotency_key,created_by_reference)
       values ($1,$2,$3,$4,'INDEPENDENT_CONSULTANT','READY',$5,$6,$7,'PLATFORM_ASSIGNMENT_TEST')`,
-      [randomUUID(), consultantId, consultantId, `platform-${consultantId}@example.test`, consultantTenantId, consultantMembershipId, randomUUID()]);
+      [randomUUID(), authConsultantId, consultantId, `platform-${consultantId}@example.test`, consultantTenantId, consultantMembershipId, randomUUID()]);
 
-    const input = { actorUserId: null, actorReference, clientUserId: clientId, authIdentityId: consultantId, displayName: 'Platform Consultant', professionalType: 'CONSULTANT' };
+    const input = { actorUserId: null, actorReference, clientUserId: clientId, authIdentityId: authConsultantId, displayName: 'Platform Consultant', email: `platform-${consultantId}@example.test`, professionalType: 'CONSULTANT' };
     const created = await createPlatformConsultantReferral(input);
     assert.equal(created?.tenant_id, clientTenantId);
     assert.equal(created?.consultant_user_id, consultantId);
+    const identities = await pool.query(`select id from users where email_normalized=$1`, [input.email]);
+    assert.deepEqual(identities.rows, [{ id: consultantId }]);
     const retry = await createPlatformConsultantReferral(input);
     assert.equal(retry?.id, created?.id);
     const persisted = await pool.query(`select tenant_id,consultant_user_id,client_user_id,relationship_type from consultant_client_assignments where id=$1`, [created?.id]);

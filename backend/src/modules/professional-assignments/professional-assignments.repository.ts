@@ -257,9 +257,13 @@ export const createPlatformConsultantReferral = async (input: AssignmentActor & 
     const mappedIdentity = await connection.query(
       `select fiteatsy_user_id from external_consultant_signups
         where auth_identity_id=$1 and fiteatsy_user_id is not null
-        order by created_at desc limit 1`,
+        order by created_at desc limit 2`,
       [input.authIdentityId],
     );
+    if (mappedIdentity.rows.length > 1) {
+      await connection.query('rollback');
+      return null;
+    }
     if (mappedIdentity.rowCount === 1 && mappedIdentity.rows[0].fiteatsy_user_id) {
       localConsultantUserId = String(mappedIdentity.rows[0].fiteatsy_user_id);
     }
