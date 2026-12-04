@@ -1233,6 +1233,7 @@ export const TrackerScreen = () => {
   const [canonicalIntelligence,setCanonicalIntelligence]=useState<HealthIntelligenceV1|null>(null);
   const [masterScoreSummary,setMasterScoreSummary]=useState<HealthScoreSummary|null>(null);
   const [canonicalScoreHistory,setCanonicalScoreHistory]=useState<HealthScore[]>([]);
+  const [canonicalRecoveryTrendHistory,setCanonicalRecoveryTrendHistory]=useState<HealthScore[]>([]);
   const [overviewBiomarkers, setOverviewBiomarkers] = useState<BiomarkerHistoryItem[]>([]);
   const isLight = themeMode === 'light';
   const todayWeekIndex = new Date().getDay();
@@ -1277,6 +1278,7 @@ export const TrackerScreen = () => {
       setCanonicalIntelligence(null);
       setMasterScoreSummary(null);
       setCanonicalScoreHistory([]);
+      setCanonicalRecoveryTrendHistory([]);
       return () => { active = false; };
     }
     Promise.allSettled([getHealthIntelligenceV1(), getHealthScoreSummary(), getHealthScoreHistory()])
@@ -1285,6 +1287,9 @@ export const TrackerScreen = () => {
         setCanonicalIntelligence(intelligence.status === 'fulfilled' ? intelligence.value : null);
         setMasterScoreSummary(summary.status === 'fulfilled' ? summary.value : null);
         setCanonicalScoreHistory(history.status === 'fulfilled' ? history.value.items : []);
+        setCanonicalRecoveryTrendHistory(history.status === 'fulfilled'
+          ? history.value.recoveryTrendItems ?? []
+          : []);
       });
     return () => { active = false; };
   }, [authSession]);
@@ -1398,7 +1403,9 @@ export const TrackerScreen = () => {
       metricTypes.includes(item.metricType) && item.healthDay === day.key
     )?.value ?? null)
     .filter((value): value is number => value != null && Number.isFinite(value));
-  const scoreSeries = (scoreType: HealthScoreType) => canonicalScoreHistory
+  const scoreSeries = (scoreType: HealthScoreType) => (scoreType === 'recovery' && canonicalRecoveryTrendHistory.length
+    ? canonicalRecoveryTrendHistory
+    : canonicalScoreHistory)
     .filter((item) => item.scoreType === scoreType && item.scoreStatus === 'calculated' && item.scoreValue != null)
     .sort((a, b) => +new Date(a.calculatedAtISO) - +new Date(b.calculatedAtISO))
     .slice(-7)

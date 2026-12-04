@@ -35,6 +35,7 @@ import { acceptWearableConsent, reconcileWearableConnection, type GovernedProvid
 import { traceSessionLifecycle } from './sessionLifecycleTrace';
 import { buildHealthSourceDiagnostics } from './healthSourceDiagnostics';
 import { ApiClientError } from './apiClient';
+import { registerHealthSyncRuntimeRecovery } from './healthSyncRuntimeRecovery';
 
 export type { HealthObservationDto } from './healthSyncManager';
 
@@ -129,10 +130,13 @@ export const candidateResponseToHomeSnapshot=(value:CandidateStarOrbValidation)=
   const current=value.days.at(-1);if(!current)return null;
   const recovery=candidateFrameworkScore(current.recovery);
   const mindComposite=value.mindComposite?candidateFrameworkScore(value.mindComposite):null;
+  const projectedTrend=value.recoveryTrend??value.days.map(day=>({healthDay:day.healthDay,score:day.recovery.score,status:day.recovery.status,
+    calculatedAt:day.recovery.calculatedAt,calculationVersion:day.recovery.methodologyVersion,eligibleForRecoveryTrend:true}));
   return {methodologyVersion:value.methodologyVersion,activation:value.activation,sourceCoverage:value.sourceCoverage,mindComposite,
     scores:{activity:candidateFrameworkScore(current.activity),sleep:candidateFrameworkScore(current.sleep),nutrition:candidateFrameworkScore(current.nourishment),calm:candidateFrameworkScore(current.calm),mind:candidateFrameworkScore(current.mind),recovery},
-    recoveryTrend:value.days.map(day=>({dayKey:day.healthDay,score:day.recovery.score,status:day.recovery.status,
-      calculatedAt:day.recovery.calculatedAt,calculationVersion:day.recovery.methodologyVersion}))};
+    recoveryTrendStartHealthDay:value.recoveryTrendStartHealthDay??null,
+    recoveryTrend:projectedTrend.map(day=>({dayKey:day.healthDay,score:day.score,status:day.status,
+      calculatedAt:day.calculatedAt,calculationVersion:day.calculationVersion}))};
 };
 
 export type CandidateHomeSnapshot = NonNullable<ReturnType<typeof candidateResponseToHomeSnapshot>>;
@@ -157,9 +161,8 @@ export const resolveAuthoritativeHealthScore = <
   if (!candidate) return canonical ?? null;
   const candidateTime = scoreTimestamp(candidate);
   const candidateEligible = context?.activation === 'ISOLATED_VALIDATION_ONLY'
-    && typeof context.methodologyVersion === 'string'
-    && context.methodologyVersion.length > 0
-    && candidate.calculationVersion === context.methodologyVersion
+    && typeof candidate.calculationVersion === 'string'
+    && candidate.calculationVersion.length > 0
     && candidateTime != null;
   if (!candidateEligible) return canonical ?? null;
   if (!canonical) return candidate;
@@ -167,10 +170,16 @@ export const resolveAuthoritativeHealthScore = <
   // Calculation timestamps describe comparable events only inside the same
   // methodology. Across methodologies, retain the established production
   // Star Orb authority rather than silently substituting another formula.
-  if (candidate.calculationVersion !== canonical.calculationVersion) return candidate;
+  if (candidate.calculationVersion !== canonical.calculationVersion) {
+    // The production canonical method remains authoritative whenever it has a
+    // governed result. A Star Orb projection may fill only the established
+    // methodology-pending gap; it must not replace a result from another
+    // approved method merely because it arrived later.
+    return canonical.status === 'METHODOLOGY_PENDING' ? candidate : canonical;
+  }
 
   const canonicalTime = scoreTimestamp(canonical);
-  if (canonicalTime == null) return candidate;
+  if (canonicalTime == null) return canonical;
   if (canonicalTime > candidateTime) return canonical;
   if (candidateTime > canonicalTime) return candidate;
 
@@ -210,27 +219,11 @@ export const mergeCandidateIntoCanonicalSnapshot = (
   current: LocalCanonicalHealthSnapshot | null,
   incoming: CandidateHomeSnapshot | null
 ): LocalCanonicalHealthSnapshot | null => {
-  if (!current || !incoming) return current;
-  const calculatedAt = new Date(Math.max(
-    Date.parse(current.calculatedAt) || 0,
-    candidateSnapshotTime(incoming)
-  )).toISOString();
-  const resolve = <T extends keyof CandidateHomeSnapshot['scores']>(key: T) =>
-    resolveAuthoritativeHealthScore(incoming.scores[key], current.scores[key], incoming) ?? current.scores[key];
-  return {
-    ...current,
-    calculatedAt,
-    source: 'CACHED_RECONCILED_SCORES',
-    scores: {
-      ...current.scores,
-      activity: resolve('activity'),
-      sleep: resolve('sleep'),
-      nutrition: resolve('nutrition'),
-      calm: resolve('calm'),
-      mind: incoming.mindComposite ?? resolve('mind'),
-      recovery: resolve('recovery')
-    }
-  };
+  // Candidate and canonical methodologies have independent provenance. A
+  // canonical launch snapshot is deliberately never a mixed cache container.
+  // Candidates stay in memory and are revalidated from their own endpoint.
+  void incoming;
+  return current;
 };
 
 export const shouldPreserveAccountScopedSnapshot = (currentScope: string | null, nextScope: string | null) =>
@@ -255,6 +248,8 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const automaticallySyncedScope = useRef<string|null>(null);
   const forceBackfill = useRef(false);
   const connectionIdOverride = useRef<string | null>(null);
+  const pendingUploadRecovery = useRef(false);
+  const pendingRemoteRefreshRecovery = useRef(false);
   const [providerState, setProviderState] = useState<HealthProviderState>('AVAILABLE');
   const [uploadState, setUploadState] = useState<HealthUploadState>('IDLE');
   const [status, setStatus] = useState<HealthSyncStatus | null>(null);
@@ -327,19 +322,19 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         if (appliesToCurrentGeneration()) {
           const incoming = candidateResponseToHomeSnapshot(nextCandidate);
           setCandidateIntelligence((current) => reconcileCandidateHomeSnapshot(current, incoming));
-          setCanonicalIntelligence((current) => {
-            const merged = mergeCandidateIntoCanonicalSnapshot(current, incoming);
-            if (merged && localScope) void persistLocalCanonicalHealthSnapshot(localScope, merged);
-            return merged;
-          });
         }
       }
     });
-    if (!appliesToCurrentGeneration()) return;
+    if (!appliesToCurrentGeneration()) return results;
+    const authoritativeRefreshSucceeded = results
+      .filter((result) => result.endpoint === 'canonicalIntelligence' || result.endpoint === 'starOrb')
+      .every((result) => result.status === 'fulfilled');
+    pendingRemoteRefreshRecovery.current = !authoritativeRefreshSucceeded;
     const statusFailed = results.some((result) => result.endpoint === 'syncStatus' && result.status === 'rejected');
     if (statusFailed) setProviderState((current) => current === 'CONNECTED'
       ? current
       : locallyAvailable ? 'AVAILABLE' : 'UNAVAILABLE');
+    return results;
   }, [adapter, localScope]);
 
   const syncLocalMetrics = useCallback(async (options: { forceSourceBackfill?: boolean; liveOnly?: boolean } = {}) => {
@@ -425,7 +420,12 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
       setErrors(nextErrors);
       const count = result.observations.filter((item) => !item.deleted).length;
       setMessage(count ? `${count} local records available` : `No visible ${sourceName} data found in the requested date ranges.`);
-      void refreshRemoteSnapshot();
+      // runHealthSync resolves only after the backend recalculation endpoint
+      // has acknowledged completion. Await the following authoritative
+      // retrieval so a mounted Home receives the newly calculated score in
+      // this lifecycle rather than after a restart or another navigation.
+      pendingUploadRecovery.current = remainingPending > 0;
+      await refreshRemoteSnapshot();
     } catch (error) {
       if (!mounted.current||activeGeneration!==syncGeneration.current) return;
       if (error instanceof HealthSyncUploadPendingError || error instanceof HealthSyncPostUploadRefreshError) {
@@ -455,7 +455,11 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
           // The observation commit succeeded; refresh the independent Star Orb
           // projection instead of leaving Home on the strict canonical
           // methodology-pending fallback until the next app lifecycle event.
-          void refreshRemoteSnapshot();
+          pendingUploadRecovery.current = false;
+          pendingRemoteRefreshRecovery.current = true;
+          await refreshRemoteSnapshot();
+        } else {
+          pendingUploadRecovery.current = true;
         }
       } else {
         const available = await adapter.isAvailable().catch(() => false);
@@ -475,6 +479,23 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
       }
     }
   }, [adapter, authSession, localScope, mergeLocalObservations, mergePresentationObservations, refreshRemoteSnapshot, setSelectedDeviceId, setWellness, sourceName, status, wellness]);
+
+  const recoverInterruptedHealthSync = useCallback(async () => {
+    if (!authSession || !localScope) return;
+    if (pendingUploadRecovery.current) {
+      await syncLocalMetrics({ liveOnly: true });
+      return;
+    }
+    if (pendingRemoteRefreshRecovery.current) await refreshRemoteSnapshot();
+  }, [authSession, localScope, refreshRemoteSnapshot, syncLocalMetrics]);
+
+  useEffect(() => {
+    if (!authSession || !localScope) return;
+    return registerHealthSyncRuntimeRecovery({
+      accountId: authSession.accountId,
+      recover: recoverInterruptedHealthSync
+    });
+  }, [authSession?.accountId, localScope, recoverInterruptedHealthSync]);
 
   const requestAccess = useCallback(async () => {
     if (inFlight.current) return;

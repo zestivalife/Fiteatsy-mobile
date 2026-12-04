@@ -180,6 +180,7 @@ export const HomeScreen = () => {
   const [mindCheckInVisible,setMindCheckInVisible]=useState(false);
   const [dailyNutrition, setDailyNutrition] = useState<NutritionExperience | null>(null);
   const [recoveryTrend, setRecoveryTrend] = useState<RecoveryTrendDay[]>(() => buildSevenDayRecoveryTrend([]));
+  const [recoveryTrendStartHealthDay, setRecoveryTrendStartHealthDay] = useState<string | null>(null);
   const [pss10Context, setPss10Context] = useState<Pss10StressContext>(() =>
     buildPss10StressContext({ latestResult: null, previousResult: null, draft: null })
   );
@@ -227,11 +228,18 @@ export const HomeScreen = () => {
   const refreshHealthScores = useCallback(async () => {
     if (!hasAuthSession) {
       setRecoveryTrend(buildSevenDayRecoveryTrend([]));
+      setRecoveryTrendStartHealthDay(null);
       return;
     }
     try {
       const history = await getHealthScoreHistory('recovery');
-      setRecoveryTrend(buildSevenDayRecoveryTrend(history.items));
+      const registrationHealthDay = history.recoveryTrendStartHealthDay ?? null;
+      setRecoveryTrendStartHealthDay(registrationHealthDay);
+      setRecoveryTrend(buildSevenDayRecoveryTrend(
+        history.recoveryTrendItems ?? history.items,
+        new Date(),
+        registrationHealthDay
+      ));
     } catch {
       // Keep the last canonical trend while temporarily offline.
     }
@@ -331,7 +339,8 @@ export const HomeScreen = () => {
   const trendValues = reconcileSevenDayRecoveryTrend(
     recoveryTrend,
     health.candidateIntelligence?.recoveryTrend,
-    health.candidateIntelligence?.methodologyVersion
+    health.candidateIntelligence?.methodologyVersion,
+    health.candidateIntelligence?.recoveryTrendStartHealthDay ?? recoveryTrendStartHealthDay
   );
   const hasTrendData = trendValues.some((item) => item.score != null);
   const recoveryFramework = authoritativeScores.recovery;

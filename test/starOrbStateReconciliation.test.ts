@@ -63,7 +63,7 @@ test('hydration preserves data only for the identical account scope', () => {
   expect(shouldPreserveAccountScopedSnapshot('account:a:apple', null)).toBe(false);
 });
 
-test('latest candidate scores are persisted into the account-scoped canonical launch snapshot', () => {
+test('candidate scores never mix into the account-scoped canonical launch snapshot', () => {
   const incoming = candidateResponseToHomeSnapshot(response('2026-11-22', 71, '2026-11-22T10:05:00.000Z'));
   const pending = candidateScore('2026-11-22', null, '2026-11-22T10:00:00.000Z');
   const current = {
@@ -79,12 +79,10 @@ test('latest candidate scores are persisted into the account-scoped canonical la
     }
   } as any;
   const merged = mergeCandidateIntoCanonicalSnapshot(current, incoming);
-  expect(merged?.scores.recovery.score).toBe(71);
-  expect(merged?.scores.activity.score).toBe(71);
-  expect(merged?.scores.activity.calculationVersion).toBe('STAR_ORB_V1');
-  expect(merged?.source).toBe('CACHED_RECONCILED_SCORES');
-  expect(merged?.scores.healthIntelligence).toBe(current.scores.healthIntelligence);
-  expect(merged?.calculatedAt).toBe('2026-11-22T10:05:00.000Z');
+  expect(merged).toBe(current);
+  expect(merged?.scores.recovery.score).toBeNull();
+  expect(merged?.scores.recovery).toBe(current.scores.recovery);
+  expect(merged?.source).toBe('CACHED_CANONICAL_SERVER');
 });
 
 const authorityScore = (
@@ -117,10 +115,19 @@ test('same-methodology canonical newer than candidate is authoritative', () => {
   expect(resolveAuthoritativeHealthScore(candidate, canonical, authorityContext())).toBe(canonical);
 });
 
-test('eligible production Star Orb remains authoritative over an incompatible canonical methodology', () => {
+test('an incompatible candidate cannot replace a governed canonical result', () => {
   const candidate = authorityScore(68, 'STAR_ORB_V1', '2026-11-22T10:04:00.000Z');
   const canonical = authorityScore(72, 'HEALTH_INTELLIGENCE_V1', '2026-11-22T10:05:00.000Z');
-  expect(resolveAuthoritativeHealthScore(candidate, canonical, authorityContext())).toBe(candidate);
+  expect(resolveAuthoritativeHealthScore(candidate, canonical, authorityContext())).toBe(canonical);
+  expect(resolveAuthoritativeHealthScore(
+    authorityScore(null, 'STAR_ORB_V1', '2026-11-22T10:06:00.000Z'), canonical, authorityContext()
+  )).toBe(canonical);
+});
+
+test('an eligible Star Orb result fills only the canonical methodology-pending gap', () => {
+  const candidate = authorityScore(68, 'STAR_ORB_V1', '2026-11-22T10:04:00.000Z');
+  const pending = authorityScore(null, 'HEALTH_INTELLIGENCE_V1', '2026-11-22T10:05:00.000Z');
+  expect(resolveAuthoritativeHealthScore(candidate, pending, authorityContext())).toBe(candidate);
 });
 
 test('invalid or incomparable candidate provenance falls back to canonical', () => {
@@ -146,4 +153,10 @@ test('equal-methodology and equal-time scores use freshness as a deterministic t
   const stale = authorityScore(68, 'STAR_ORB_V1', '2026-11-22T10:05:00.000Z', 'STALE');
   const current = authorityScore(72, 'STAR_ORB_V1', '2026-11-22T10:05:00.000Z', 'CURRENT');
   expect(resolveAuthoritativeHealthScore(stale, current, authorityContext())).toBe(current);
+});
+
+test('incomparable same-methodology timestamps preserve the canonical result', () => {
+  const candidate = authorityScore(68, 'STAR_ORB_V1', '2026-11-22T10:06:00.000Z');
+  const canonical = authorityScore(72, 'STAR_ORB_V1', 'not-a-time');
+  expect(resolveAuthoritativeHealthScore(candidate, canonical, authorityContext())).toBe(canonical);
 });

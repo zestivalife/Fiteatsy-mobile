@@ -33,6 +33,7 @@ import { listHealthObservationsForCalculation } from '../health/health-observati
 import { buildHealthIntelligenceV1 } from './health-intelligence-projection.js';
 import { calculatePersistedCandidateStarOrb, calculatePersistedStarOrb, candidateValidationEnabled } from './star-orb-candidate.service.js';
 import { getMindComposite, upsertMindComposite } from './mind-composite.service.js';
+import { projectRecoveryTrendDays, projectRecoveryTrendScores, registrationHealthDayFor } from './recovery-trend-eligibility.js';
 
 export const intelligenceRouter = Router();
 
@@ -78,7 +79,12 @@ intelligenceRouter.get('/candidate-validation', requireAuthenticatedAccount, asy
     const result = await calculatePersistedCandidateStarOrb(account.accountId, parsed.data.healthDay, {
       tenantId:account.client.tenantId,timezone:parsed.data.timezone
     });
-    return res.status(200).json(result);
+    const registrationHealthDay = registrationHealthDayFor(account.user.createdAtISO, parsed.data.timezone);
+    return res.status(200).json({
+      ...result,
+      recoveryTrendStartHealthDay: registrationHealthDay,
+      recoveryTrend: projectRecoveryTrendDays(result.days, registrationHealthDay)
+    });
   } catch (error) {
     return res.status(error instanceof RangeError ? 400 : 409).json({
       error:'CANDIDATE_CALCULATION_UNAVAILABLE',
@@ -100,7 +106,13 @@ intelligenceRouter.get('/star-orb', requireAuthenticatedAccount, async (req, res
       tenantId:account.client.tenantId,timezone:parsed.data.timezone
     });
     const mindComposite=await getMindComposite(account.accountId,account.client.id,parsed.data.healthDay);
-    return res.status(200).json({...starOrb,mindComposite});
+    const registrationHealthDay = registrationHealthDayFor(account.user.createdAtISO, parsed.data.timezone);
+    return res.status(200).json({
+      ...starOrb,
+      mindComposite,
+      recoveryTrendStartHealthDay: registrationHealthDay,
+      recoveryTrend: projectRecoveryTrendDays(starOrb.days, registrationHealthDay)
+    });
   } catch (error) {
     return res.status(error instanceof RangeError ? 400 : 409).json({
       error:'STAR_ORB_CALCULATION_UNAVAILABLE',
@@ -250,11 +262,21 @@ intelligenceRouter.get('/scores/history', requireAuthenticatedAccount, async (re
       ? (req.query.scoreType as HealthScoreType)
       : undefined;
   const items = await listHealthScoreHistory(owner, { scoreType, limit, offset });
+  const scoreDtos = items.map((score) => toScoreDto(score, account.client.fiteatsyClientId));
+  const timezone = typeof req.query.timezone === 'string' && req.query.timezone.length <= 100
+    ? req.query.timezone
+    : null;
+  const registrationHealthDay = timezone
+    ? registrationHealthDayFor(account.user.createdAtISO, timezone)
+    : null;
+  const recoveryTrendItems = scoreDtos.filter((score) => score.scoreType === 'recovery');
   return res.status(200).json({
     total: items.length,
     limit,
     offset,
-    items: items.map((score) => toScoreDto(score, account.client.fiteatsyClientId))
+    items: scoreDtos,
+    recoveryTrendStartHealthDay: registrationHealthDay,
+    recoveryTrendItems: projectRecoveryTrendScores(recoveryTrendItems, registrationHealthDay)
   });
 });
 

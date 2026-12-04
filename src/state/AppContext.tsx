@@ -77,6 +77,7 @@ import {
   registerNetworkTypeProvider,
   registerUnauthorizedHandler
 } from '../services/apiClient';
+import { recoverRegisteredHealthSyncRuntime } from '../services/healthSyncRuntimeRecovery';
 import { processPendingHealthEvents, queueHealthEvent } from '../services/platformEventService';
 import { initialRuntimeNetworkState, transitionRuntimeNetwork } from '../services/networkRuntimeService';
 import {
@@ -598,6 +599,11 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
         await retryPendingHealthProfileSync();
       } catch (error) {
         console.warn('[NetworkRecovery] queued health replay deferred', { errorCode: resourceErrorCode(error) });
+      }
+      try {
+        await recoverRegisteredHealthSyncRuntime(authSession.accountId);
+      } catch (error) {
+        console.warn('[NetworkRecovery] health score refresh deferred', { errorCode: resourceErrorCode(error) });
       }
       try {
         await refreshPublishedNutritionPlan();

@@ -71,7 +71,8 @@ test('a later Star Orb response updates as soon as it resolves, independent of c
 test('post-upload recovery path explicitly refreshes the independent Star Orb projection',()=>{
   const source=require('fs').readFileSync(require('path').join(process.cwd(),'src/services/canonicalHealthSyncCoordinator.ts'),'utf8');
   expect(source).toContain('if (error instanceof HealthSyncPostUploadRefreshError) {');
-  expect(source).toContain('void refreshRemoteSnapshot();');
+  expect(source).toContain('await refreshRemoteSnapshot();');
+  expect(source).toContain('pendingRemoteRefreshRecovery.current = true;');
 });
 
 test('concurrent Home refreshes apply callbacks only from the latest generation',()=>{

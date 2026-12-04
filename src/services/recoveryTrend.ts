@@ -16,7 +16,8 @@ const localDayKey = (date: Date) => {
 
 export const buildSevenDayRecoveryTrend = (
   history: HealthScore[],
-  now = new Date()
+  now = new Date(),
+  registrationHealthDay: string | null | undefined = undefined
 ): RecoveryTrendDay[] => {
   const scoreByDay = new Map<string, { score: number; timestamp: number; calculationVersion: string }>();
 
@@ -45,11 +46,14 @@ export const buildSevenDayRecoveryTrend = (
     date.setHours(12, 0, 0, 0);
     date.setDate(date.getDate() - (6 - index));
     const dayKey = localDayKey(date);
+    const eligibleForTrend = registrationHealthDay === undefined
+      ? true
+      : registrationHealthDay != null && dayKey >= registrationHealthDay;
     return {
       dayKey,
       dayLabel: date.toLocaleDateString(undefined, { weekday: 'short' }),
-      score: scoreByDay.get(dayKey)?.score ?? null,
-      calculationVersion: scoreByDay.get(dayKey)?.calculationVersion ?? null
+      score: eligibleForTrend ? scoreByDay.get(dayKey)?.score ?? null : null,
+      calculationVersion: eligibleForTrend ? scoreByDay.get(dayKey)?.calculationVersion ?? null : null
     };
   });
 };
@@ -63,9 +67,15 @@ export type CandidateRecoveryTrendDay = {
 export const reconcileSevenDayRecoveryTrend = (
   calendar: RecoveryTrendDay[],
   candidate: CandidateRecoveryTrendDay[] | null | undefined,
-  candidateCalculationVersion: string | null | undefined
+  candidateCalculationVersion: string | null | undefined,
+  registrationHealthDay: string | null | undefined = undefined
 ): RecoveryTrendDay[] => {
-  if (!candidate) return calendar;
+  const eligibleForTrend = (dayKey: string) => registrationHealthDay === undefined
+    ? true
+    : registrationHealthDay != null && dayKey >= registrationHealthDay;
+  const withEligibility = <T extends { dayKey: string; score: number | null }>(day: T) =>
+    eligibleForTrend(day.dayKey) ? day : { ...day, score: null };
+  if (!candidate) return calendar.map(withEligibility);
   const compatibleCandidateDay = (day: CandidateRecoveryTrendDay) => ({
     ...day,
     score: candidateCalculationVersion != null && day.calculationVersion !== candidateCalculationVersion
@@ -77,7 +87,7 @@ export const reconcileSevenDayRecoveryTrend = (
       .sort((left, right) => left.dayKey.localeCompare(right.dayKey))
       .slice(-calendar.length)
       .map((day) => ({
-        ...compatibleCandidateDay(day),
+        ...withEligibility(compatibleCandidateDay(day)),
         dayLabel: new Date(`${day.dayKey}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })
       }));
   }
@@ -85,13 +95,13 @@ export const reconcileSevenDayRecoveryTrend = (
   return calendar.map((day) => {
     const candidateDay = candidateByDay.get(day.dayKey);
     if (candidateDay) {
-      return {
+      return withEligibility({
         ...day,
         ...compatibleCandidateDay(candidateDay)
-      };
+      });
     }
     const compatible = candidateCalculationVersion != null
       && day.calculationVersion === candidateCalculationVersion;
-    return compatible ? day : { ...day, score: null, calculationVersion: candidateCalculationVersion ?? null };
+    return withEligibility(compatible ? day : { ...day, score: null, calculationVersion: candidateCalculationVersion ?? null });
   });
 };

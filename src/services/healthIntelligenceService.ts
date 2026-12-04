@@ -30,6 +30,16 @@ export type HealthScore = {
   healthDay?: string | null;
 };
 
+export type HealthScoreHistory = {
+  total: number;
+  limit: number;
+  offset: number;
+  items: HealthScore[];
+  /** Display-only Recovery projection; raw history remains available in items. */
+  recoveryTrendItems?: HealthScore[];
+  recoveryTrendStartHealthDay?: string | null;
+};
+
 export type HealthScoreSummary = {
   energyBalanceScore: number | null;
   bodySupportScore: number | null;
@@ -83,10 +93,14 @@ export type PssAssessmentResult = {
 export const getHealthScores = () =>
   apiFetch<{ total: number; items: HealthScore[] }>('/v1/intelligence/scores');
 
-export const getHealthScoreHistory = (scoreType?: HealthScoreType) =>
-  apiFetch<{ total: number; limit: number; offset: number; items: HealthScore[] }>(
-    `/v1/intelligence/scores/history${scoreType ? `?scoreType=${encodeURIComponent(scoreType)}` : ''}`
-  );
+export const getHealthScoreHistory = (scoreType?: HealthScoreType) => {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const query = [
+    scoreType ? `scoreType=${encodeURIComponent(scoreType)}` : null,
+    timezone ? `timezone=${encodeURIComponent(timezone)}` : null
+  ].filter((entry): entry is string => entry != null).join('&');
+  return apiFetch<HealthScoreHistory>(`/v1/intelligence/scores/history${query ? `?${query}` : ''}`);
+};
 
 export const getHealthScoreSummary = () => apiFetch<HealthScoreSummary>('/v1/intelligence/summary');
 
@@ -99,7 +113,8 @@ export const getHealthIntelligenceV1=()=>{
 
 export type CandidateValidationScore={domain:string;score:number|null;status:FrameworkScore['status'];methodologyId:string;methodologyVersion:string;healthDay:string;calculatedAt:string;confidence:FrameworkScore['confidence'];inputFreshness:string;inputsUsed:string[];inputsMissing:string[];contributingFactors:string[];explanation:string;componentCoverage?:number;activation:'CANDIDATE_ONLY';clinicalValidation:'PENDING'};
 export type CandidateProposalScore={score:number|null;status:'PROPOSAL_ONLY'|'UNAVAILABLE';version:string;reason?:string;label?:string};
-export type CandidateStarOrbValidation={activation:'ISOLATED_VALIDATION_ONLY';methodologyVersion:string|null;mindComposite?:CandidateValidationScore|null;days:Array<{healthDay:string;activity:CandidateValidationScore;sleep:CandidateValidationScore;nourishment:CandidateValidationScore;calm:CandidateValidationScore;mind:CandidateValidationScore;recovery:CandidateValidationScore;proposals:{everydayNourishment:CandidateProposalScore;selfReportedMindWellness:CandidateProposalScore}}>;sourceCoverage:Record<string,{source:string;status:'INTEGRATED'|'UNAVAILABLE';reason?:string}>};
+export type CandidateRecoveryTrendDay={healthDay:string;score:number|null;status:FrameworkScore['status'];calculatedAt:string;calculationVersion:string;eligibleForRecoveryTrend:boolean};
+export type CandidateStarOrbValidation={activation:'ISOLATED_VALIDATION_ONLY';methodologyVersion:string|null;mindComposite?:CandidateValidationScore|null;days:Array<{healthDay:string;activity:CandidateValidationScore;sleep:CandidateValidationScore;nourishment:CandidateValidationScore;calm:CandidateValidationScore;mind:CandidateValidationScore;recovery:CandidateValidationScore;proposals:{everydayNourishment:CandidateProposalScore;selfReportedMindWellness:CandidateProposalScore}}>;sourceCoverage:Record<string,{source:string;status:'INTEGRATED'|'UNAVAILABLE';reason?:string}>;recoveryTrendStartHealthDay?:string|null;recoveryTrend?:CandidateRecoveryTrendDay[]};
 export const candidateValidationClientEnabled=()=>__DEV__&&process.env.EXPO_PUBLIC_STAR_ORB_CANDIDATE_VALIDATION_ENABLED==='true';
 export const getCandidateStarOrbValidation=()=>{
   const healthDay=new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString().slice(0,10);

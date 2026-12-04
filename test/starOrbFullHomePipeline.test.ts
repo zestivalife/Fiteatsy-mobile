@@ -26,7 +26,7 @@ jest.mock('../src/assets/fiteatsy-home/calm-inactive.svg',()=>()=>null);jest.moc
 
 const score=(domain:string,healthDay:string,value:number)=>({domain,score:value,status:'CALCULATED' as const,methodologyId:'STAR_ORB_V1',methodologyVersion:'1.0.0',healthDay,calculatedAt:`${healthDay}T12:00:00.000Z`,confidence:'HIGH' as const,inputFreshness:'CURRENT',inputsUsed:['persisted'],inputsMissing:[],contributingFactors:['persisted'],explanation:'Persisted candidate evidence.',activation:'CANDIDATE_ONLY' as const,clinicalValidation:'PENDING' as const});
 const days=Array.from({length:7},(_,index)=>{const healthDay=`2026-11-${String(12+index).padStart(2,'0')}`;return{healthDay,activity:score('activity',healthDay,70+index),sleep:score('sleep',healthDay,80+index),nourishment:score('nourishment',healthDay,60+index),calm:score('calm',healthDay,65+index),mind:score('mind',healthDay,67+index),recovery:score('recovery',healthDay,74+index),proposals:{everydayNourishment:{score:71,status:'PROPOSAL_ONLY' as const,version:'EVERYDAY_NOURISHMENT_V1_PROPOSAL'},selfReportedMindWellness:{score:72,status:'PROPOSAL_ONLY' as const,version:'SELF_REPORTED_MIND_WELLNESS_V1_PROPOSAL'}}};});
-const response:CandidateStarOrbValidation={activation:'ISOLATED_VALIDATION_ONLY',methodologyVersion:'1.0.0',days,sourceCoverage:{lifestyle:{source:'health_events',status:'INTEGRATED'}}};
+const response:CandidateStarOrbValidation={activation:'ISOLATED_VALIDATION_ONLY',methodologyVersion:'1.0.0',days,sourceCoverage:{lifestyle:{source:'health_events',status:'INTEGRATED'}},recoveryTrendStartHealthDay:'2026-11-12'};
 
 jest.mock('../src/services/canonicalHealthSyncCoordinator',()=>{
   const actual=jest.requireActual('../src/services/canonicalHealthSyncCoordinator');
@@ -60,7 +60,7 @@ test.each([81,0])('candidate Activity %s overrides stale canonical methodology s
   expect(view.queryByText('--/100')).toBeNull();
 });
 
-test('candidate methodology-pending Recovery does not borrow a canonical number with a conflicting status',()=>{
+test('a methodology-pending candidate cannot erase a governed canonical Recovery score',()=>{
   const pendingCandidate={...response,days:response.days.map((day,index)=>index===response.days.length-1
     ?{...day,recovery:{...day.recovery,score:null,status:'METHODOLOGY_PENDING' as const}}:day)};
   const canonical={scores:{
@@ -69,7 +69,6 @@ test('candidate methodology-pending Recovery does not borrow a canonical number 
   }};
   (useCanonicalHealthSyncCoordinator as jest.Mock).mockReturnValue({candidateIntelligence:candidateResponseToHomeSnapshot(pendingCandidate),canonicalIntelligence:canonical,aggregates:[],lifecycle:{lastUploadedAtISO:null}});
   const view=render(React.createElement(HomeScreen));
-  expect(view.getByText('--/100')).toBeTruthy();
-  expect(view.getByText('Methodology pending')).toBeTruthy();
-  expect(view.queryByText('62/100')).toBeNull();
+  expect(view.getByText('62/100')).toBeTruthy();
+  expect(view.queryByText('--/100')).toBeNull();
 });

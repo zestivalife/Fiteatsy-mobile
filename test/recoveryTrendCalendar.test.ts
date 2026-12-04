@@ -80,4 +80,33 @@ describe('seven-day Recovery calendar alignment', () => {
     ], 'STAR_ORB_V1');
     expect(result.at(-1)?.score).toBeNull();
   });
+
+  test('registration-day eligibility preserves dates but never shows pre-registration values', () => {
+    const history = [
+      { ...score('2026-11-10T08:00:00+05:30', 64), healthDay: '2026-11-10' },
+      { ...score('2026-11-12T08:00:00+05:30', 72), healthDay: '2026-11-12' }
+    ];
+    const trend = buildSevenDayRecoveryTrend(history, new Date('2026-11-13T12:00:00+05:30'), '2026-11-12');
+    expect(trend.map((item) => [item.dayKey, item.score])).toEqual([
+      ['2026-11-07', null], ['2026-11-08', null], ['2026-11-09', null],
+      ['2026-11-10', null], ['2026-11-11', null], ['2026-11-12', 72], ['2026-11-13', null]
+    ]);
+  });
+
+  test('missing registration authority fails closed without changing raw historical records', () => {
+    const history = [{ ...score('2026-11-13T08:00:00+05:30', 72), healthDay: '2026-11-13' }];
+    const trend = buildSevenDayRecoveryTrend(history, new Date('2026-11-13T12:00:00+05:30'), null);
+    expect(trend.every((item) => item.score == null)).toBe(true);
+    expect(history[0].scoreValue).toBe(72);
+  });
+
+  test('a cached candidate cannot reintroduce a pre-registration number', () => {
+    const calendar = buildSevenDayRecoveryTrend([], new Date('2026-11-13T12:00:00+05:30'), '2026-11-12');
+    const result = reconcileSevenDayRecoveryTrend(calendar, [
+      { dayKey: '2026-11-10', score: 88, calculationVersion: 'STAR_ORB_V1' },
+      { dayKey: '2026-11-13', score: 76, calculationVersion: 'STAR_ORB_V1' }
+    ], 'STAR_ORB_V1', '2026-11-12');
+    expect(result.find((item) => item.dayKey === '2026-11-10')?.score).toBeNull();
+    expect(result.find((item) => item.dayKey === '2026-11-13')?.score).toBe(76);
+  });
 });
