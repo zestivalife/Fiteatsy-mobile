@@ -20,9 +20,14 @@ permissions:
 
 jobs:
   android-native:
-    name: Android debug compilation and lint
+    name: Android debug assembly and lint
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # Keep the single-use Gradle daemon within hosted-runner capacity.  These
+      # command-time values override android/gradle.properties only in CI.
+      FITEATSY_GRADLE_JVM_ARGS: -Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8
+      FITEATSY_GRADLE_MAX_WORKERS: '2'
     steps:
       - name: Check out exact source
         uses: actions/checkout@v4
@@ -60,9 +65,21 @@ jobs:
       - name: Run shared and Health Connect regressions
         run: npm test -- --runInBand --silent
 
-      - name: Compile and lint Android debug application
+      - name: Assemble Android debug application
         working-directory: android
-        run: ./gradlew :app:assembleDebug :app:lintDebug --no-daemon
+        run: >-
+          ./gradlew --no-daemon --max-workers="$FITEATSY_GRADLE_MAX_WORKERS"
+          -Dorg.gradle.parallel=false
+          "-Dorg.gradle.jvmargs=$FITEATSY_GRADLE_JVM_ARGS"
+          :app:assembleDebug
+
+      - name: Lint Android debug application
+        working-directory: android
+        run: >-
+          ./gradlew --no-daemon --max-workers="$FITEATSY_GRADLE_MAX_WORKERS"
+          -Dorg.gradle.parallel=false
+          "-Dorg.gradle.jvmargs=$FITEATSY_GRADLE_JVM_ARGS"
+          :app:lintDebug
 
       - name: Publish Android debug APK
         uses: actions/upload-artifact@v4
