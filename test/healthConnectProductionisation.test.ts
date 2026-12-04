@@ -97,7 +97,10 @@ describe('Health Connect D2 production contracts', () => {
     const home = read('src/screens/home/HomeScreen.tsx');
     expect(service).toContain('HEALTH_CONNECT_OPERATION_TIMEOUT_MS = 30_000');
     expect(service).toContain('withHealthConnectTimeout');
-    expect(read('src/services/healthPlatformAdapter.ts')).toContain('serializeHealthConnect(() => syncFromHealthConnect');
+    const adapter = read('src/services/healthPlatformAdapter.ts');
+    expect(adapter).toContain('serializeHealthConnect(() =>');
+    expect(adapter).toContain('syncFromHealthConnect(checkpoints.__changes__');
+    expect(adapter).toContain('forceBackfill: options?.forceBackfill');
     expect(screen).not.toContain('getSdkStatus');
     expect(coordinator).toContain('runHealthSync(adapter.appId');
     expect(coordinator).toContain('acceptWearableConsent(adapter.platform, requested)');

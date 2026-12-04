@@ -438,7 +438,23 @@ const readIncrementalHealthConnectChanges = async (changesToken: string) => {
   return { observations, nextChangesToken: token };
 };
 
-const syncFromHealthConnectInternal = async (changesToken?: string): Promise<WearableSyncPayload & { anchors?: Record<string,string> }> => {
+export type HealthConnectSyncOptions = {
+  /**
+   * Explicitly re-read the approved historical window after a user requests a
+   * backfill. Existing locally persisted observations remain idempotent.
+   */
+  forceBackfill?: boolean;
+  /**
+   * Routine refreshes use the stored Health Connect change token when one is
+   * available. A first sync still needs the approved historical baseline.
+   */
+  liveOnly?: boolean;
+};
+
+const syncFromHealthConnectInternal = async (
+  changesToken?: string,
+  options: HealthConnectSyncOptions = {}
+): Promise<WearableSyncPayload & { anchors?: Record<string,string> }> => {
   if (Platform.OS !== 'android') {
     healthConnectLog.warn('[HealthConnect] Unsupported platform:', Platform.OS);
     throw new Error('health_connect_unsupported_platform');
@@ -477,13 +493,23 @@ const syncFromHealthConnectInternal = async (changesToken?: string): Promise<Wea
     throw new Error('health_connect_permission_required');
   }
 
-  if (changesToken) {
-    const incremental = await readIncrementalHealthConnectChanges(changesToken);
-    return { deviceId:'hc-local-device',brand:'Other',model:'Health Connect',provider:'Health Connect',
-      syncedAtISO:new Date().toISOString(),source:'api',metrics:{heartRateAvg:null,sleepHours:null,hydrationLiters:null,
-        focusMinutes:null,breathingMinutes:null,movementMinutes:null},dataQuality:{confidence:incremental.observations.length ? 0.96 : 1,
-        isEstimated:false,warnings:[],connectedMetrics:{}},observations:incremental.observations,
-      anchors:{__changes__:incremental.nextChangesToken} };
+  const incrementalToken = options.forceBackfill ? undefined : changesToken;
+  if (incrementalToken) {
+    try {
+      const incremental = await readIncrementalHealthConnectChanges(incrementalToken);
+      return { deviceId:'hc-local-device',brand:'Other',model:'Health Connect',provider:'Health Connect',
+        syncedAtISO:new Date().toISOString(),source:'api',metrics:{heartRateAvg:null,sleepHours:null,hydrationLiters:null,
+          focusMinutes:null,breathingMinutes:null,movementMinutes:null},dataQuality:{confidence:incremental.observations.length ? 0.96 : 1,
+          isEstimated:false,warnings:[],connectedMetrics:{}},observations:incremental.observations,
+        anchors:{__changes__:incremental.nextChangesToken} };
+    } catch (error) {
+      // Change tokens can expire after Health Connect data retention or an app
+      // restore. Re-establish the existing approved history window instead of
+      // leaving the provider in a permanent error state. The durable sync key
+      // makes this safe to repeat without deleting or duplicating records.
+      if (!(error instanceof Error) || error.message !== 'health_connect_changes_token_expired') throw error;
+      healthConnectLog.warn('[HealthConnect] change token expired; rebuilding baseline');
+    }
   }
 
   const connectedMetrics: NonNullable<WearableSyncPayload['dataQuality']['connectedMetrics']> = {

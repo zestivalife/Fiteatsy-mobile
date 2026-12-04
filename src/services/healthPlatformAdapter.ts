@@ -73,7 +73,11 @@ export const healthConnectAdapter: HealthPlatformAdapter = {
       .map(([scope]) => scope);
     return { supportedScopes: Object.keys(result.permissionStates), grantedScopes };
   },
-  queryAllSupportedMetrics: (checkpoints) => serializeHealthConnect(() => syncFromHealthConnect(checkpoints.__changes__)),
+  queryAllSupportedMetrics: (checkpoints, options) => serializeHealthConnect(() =>
+    syncFromHealthConnect(checkpoints.__changes__, {
+      forceBackfill: options?.forceBackfill,
+      liveOnly: options?.liveOnly
+    })),
   getSupportedMetricRegistry: () => HEALTH_CONNECT_QUERYABLE_METRICS.map((metric) => metric.metricKey)
 };
 
