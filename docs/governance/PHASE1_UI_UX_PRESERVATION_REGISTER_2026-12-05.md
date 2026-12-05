@@ -57,6 +57,22 @@ This register is the Phase 1 change boundary. It does not redefine any historica
 
 The source uses Exo 400/500/600/700. Phase 1 will preserve those numeric weights, sizes, line heights, spacing and hierarchy by bundling official local Lato 400 Regular, 500 Medium, 600 SemiBold and 700 Bold assets. The Star Orb and Recovery Core keep their current Exo rendering through a local protected typography boundary.
 
+## Narrow Tracker typography exception
+
+On 5 December 2026, the Product Owner explicitly authorised Lato font-family changes in TrackerScreen.tsx and TrackerDetailScreen.tsx on both platforms. This exception is limited to standard tab, CTA, heading, card-title, descriptive and recommendation text.
+
+It excludes all particle-field labels, heart/sleep/recovery visualisation labels, score-ring labels, chart labels, metric-visualisation typography, dimensions, layouts, animations, score/data bindings and interaction behaviour. The implementation must retain the original Exo typography for those protected visualisation-specific text styles.
+
+## Stage B evidence — Lato typography migration
+
+- Bundled official local Lato 400 Regular, 500 Medium, 600 SemiBold and 700 Bold files, with the SIL Open Font License included alongside them.
+- Registered Lato through the existing Expo font lifecycle while retaining the existing Exo assets for the Star Orb and protected Tracker visualisation-specific text.
+- Preserved all semantic typography sizes, weights, line heights, spacing, colours and hierarchy.
+- Source-level Star Orb boundary: unchanged.
+- TypeScript: PASS.
+- Mobile regression: PASS — 92 suites, 525 tests.
+- Android physical rendering: NOT VERIFIED; iOS physical rendering: NOT VERIFIED. Builds and releases remain out of scope until separately approved.
+
 ## Deferred functional issue register
 
 Functional defects discovered while changing presentation must be recorded here or in a subsequent issue register, not corrected incidentally. Initial deferred domains: health and nutrition sync latency, runtime cache propagation, food-search contract failures, score methodology/coverage, medication engine behaviour, report extraction/persistence, Mind trigger frequency, OTP/session logic, Consultant propagation and native ingestion.

@@ -11,6 +11,7 @@ import {
   Exo_600SemiBold,
   Exo_700Bold
 } from '@expo-google-fonts/exo';
+import { latoFontAssets, latoFontFamilies } from './src/design/fonts';
 import { AppNavigation } from './src/navigation/AppNavigation';
 import { AppProvider, useAppContext } from './src/state/AppContext';
 import { getThemeColors } from './src/design/tokens';
@@ -26,7 +27,7 @@ const Root = () => {
   useEffect(() => {
     const GlobalText = Text as typeof Text & { defaultProps?: { style?: unknown } };
     GlobalText.defaultProps = GlobalText.defaultProps ?? {};
-    GlobalText.defaultProps.style = [{ fontFamily: 'Exo_400Regular', color: palette.textPrimary }, GlobalText.defaultProps.style];
+    GlobalText.defaultProps.style = [{ fontFamily: latoFontFamilies.regular, color: palette.textPrimary }, GlobalText.defaultProps.style];
   }, [palette.textPrimary]);
 
   return (
@@ -43,6 +44,7 @@ export default function App() {
     Exo_500Medium,
     Exo_600SemiBold,
     Exo_700Bold,
+    ...latoFontAssets,
     ...Ionicons.font,
     ...MaterialCommunityIcons.font
   });
@@ -53,11 +55,11 @@ export default function App() {
   if (fontsLoaded && !hasConfiguredGlobalFont) {
     const GlobalText = Text as typeof Text & { defaultProps?: { style?: unknown } };
     GlobalText.defaultProps = GlobalText.defaultProps ?? {};
-    GlobalText.defaultProps.style = [{ fontFamily: 'Exo_400Regular' }, GlobalText.defaultProps.style];
+    GlobalText.defaultProps.style = [{ fontFamily: latoFontFamilies.regular }, GlobalText.defaultProps.style];
 
     const GlobalTextInput = TextInput as typeof TextInput & { defaultProps?: { style?: unknown } };
     GlobalTextInput.defaultProps = GlobalTextInput.defaultProps ?? {};
-    GlobalTextInput.defaultProps.style = [{ fontFamily: 'Exo_400Regular' }, GlobalTextInput.defaultProps.style];
+    GlobalTextInput.defaultProps.style = [{ fontFamily: latoFontFamilies.regular }, GlobalTextInput.defaultProps.style];
     hasConfiguredGlobalFont = true;
   }
 

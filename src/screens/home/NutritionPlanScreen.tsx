@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     ...typography.caption,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     textTransform: 'uppercase',
     letterSpacing: 1.1,
   },
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
   },
   sectionFocus: {
     ...typography.caption,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     flexShrink: 1,
     textAlign: 'right',
   },
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
   },
   consumeButtonText: {
     ...typography.caption,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
   },
   inlineMessage: {
     borderWidth: 1,

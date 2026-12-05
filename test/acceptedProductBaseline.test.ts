@@ -33,13 +33,15 @@ describe('FITEATSY accepted product baseline regression contracts', () => {
     expect(navigation).not.toContain('LegacyMedication');
   });
 
-  it('FITEATSY_FOUNDATION_UI_CONTRACT keeps Exo and five canonical tabs', () => {
+  it('FITEATSY_FOUNDATION_UI_CONTRACT keeps Lato globally, protected Exo Star Orb typography, and five canonical tabs', () => {
     const app = read('App.tsx');
     const navigation = read('src/navigation/AppNavigation.tsx');
     const tokens = read('src/design/tokens.ts');
+    const home = read('src/screens/home/HomeScreen.tsx');
 
-    expect(app).toContain('Exo_400Regular');
-    expect(tokens).toContain("fontFamily: 'Exo_");
+    expect(app).toContain('latoFontAssets');
+    expect(tokens).toContain("fontFamily: 'Lato_");
+    expect(home).toContain("regular: 'Exo_400Regular'");
     ['Journey', 'Tracker', 'Nutrition', 'Care', 'Profile'].forEach((tab) => expect(navigation).toContain(`<Tab.Screen name="${tab}"`));
   });
 

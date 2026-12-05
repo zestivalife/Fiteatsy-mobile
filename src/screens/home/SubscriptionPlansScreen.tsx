@@ -366,7 +366,7 @@ const styles = StyleSheet.create({
     gap: 4
   },
   backText: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 15
   },
   hero: {
@@ -377,19 +377,19 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     color: '#64D900',
-    fontFamily: 'Exo_500Medium',
+    fontFamily: 'Lato_500Medium',
     fontSize: 12,
     lineHeight: 17,
     letterSpacing: 1.2,
     textTransform: 'uppercase'
   },
   title: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
   body: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
   },
   entitlementText: {
     color: '#FFFFFF',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 12,
     textTransform: 'uppercase'
   },
@@ -423,7 +423,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl
   },
   stateText: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 14
   },
   errorCard: {
@@ -435,12 +435,12 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     color: '#FFFFFF',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 18
   },
   errorBody: {
     color: '#F5B7C1',
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#64D900',
     borderRadius: radius.pill,
     color: '#092104',
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 11,
     lineHeight: 14,
     paddingHorizontal: 12,
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#22301E',
     borderRadius: radius.pill,
     color: '#C9F6B7',
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 11,
     lineHeight: 14,
     paddingHorizontal: 12,
@@ -477,13 +477,13 @@ const styles = StyleSheet.create({
   },
   planName: {
     color: '#FFFFFF',
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
   planReason: {
     color: '#D7E6D0',
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
@@ -495,12 +495,12 @@ const styles = StyleSheet.create({
   },
   planMeta: {
     color: '#D8F3CC',
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 13
   },
   planPrice: {
     color: '#FFFFFF',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 22
   },
   benefitList: {
@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
   benefitText: {
     color: '#ECF7E7',
     flex: 1,
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14
   },
   recommendationActions: {
@@ -529,7 +529,7 @@ const styles = StyleSheet.create({
   },
   whyText: {
     color: '#64D900',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 15
   },
   secondaryCard: {
@@ -539,16 +539,16 @@ const styles = StyleSheet.create({
     padding: spacing.md
   },
   secondaryLabel: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 12,
     textTransform: 'uppercase'
   },
   secondaryName: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 19
   },
   secondaryCopy: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14
   },
   secondaryAction: {
@@ -557,7 +557,7 @@ const styles = StyleSheet.create({
   },
   secondaryActionText: {
     color: '#64D900',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 14
   },
   helpCard: {
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
     padding: spacing.lg
   },
   sectionTitle: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
@@ -576,7 +576,7 @@ const styles = StyleSheet.create({
   },
   choiceTitle: {
     color: '#FFFFFF',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 15
   },
   choiceRow: {
@@ -610,12 +610,12 @@ const styles = StyleSheet.create({
   },
   choiceLabel: {
     color: '#FFFFFF',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 14
   },
   choiceHelper: {
     color: '#AEB9AD',
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 12,
     lineHeight: 17
   },
@@ -635,22 +635,22 @@ const styles = StyleSheet.create({
   },
   catalogName: {
     flex: 1,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 17
   },
   catalogPrice: {
     color: '#64D900',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 17
   },
   catalogMeta: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 13,
     lineHeight: 18
   },
   catalogValue: {
     color: '#F0B44C',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 12
   },
   modalOverlay: {
@@ -672,11 +672,11 @@ const styles = StyleSheet.create({
     width: 54
   },
   sheetTitle: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 24
   },
   sheetBody: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 15,
     lineHeight: 22
   },
@@ -687,7 +687,7 @@ const styles = StyleSheet.create({
   },
   signalText: {
     flex: 1,
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
@@ -700,11 +700,11 @@ const styles = StyleSheet.create({
     paddingVertical: 6
   },
   taxLabel: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 15
   },
   taxValue: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 15
   },
   totalRow: {
@@ -717,12 +717,12 @@ const styles = StyleSheet.create({
   },
   totalLabel: {
     color: '#64D900',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 18
   },
   totalValue: {
     color: '#64D900',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 20
   },
   taxNote: {

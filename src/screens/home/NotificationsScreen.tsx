@@ -80,5 +80,5 @@ const styles = StyleSheet.create({
   itemTitle: { ...typography.bodyStrong, fontSize: 14 }, itemBody: { ...typography.body, fontSize: 14, marginTop: 4 }, itemTime: { ...typography.caption, marginTop: 6 },
   actionRow: { flexDirection: 'row', gap: 18 }, actionText: { ...typography.caption, color: '#60AF00' },
   state: { alignItems: 'center', gap: 12, paddingVertical: 36, paddingHorizontal: 18 }, stateTitle: { ...typography.bodyStrong, fontSize: 17 }, stateText: { ...typography.body, textAlign: 'center' },
-  error: { ...typography.body, color: '#D84355', textAlign: 'center' }, retry: { minHeight: 44, minWidth: 110, borderRadius: 12, backgroundColor: '#6A4FB3', alignItems: 'center', justifyContent: 'center' }, retryText: { color: '#FFFFFF', fontFamily: 'Exo_700Bold', fontSize: 14 }
+  error: { ...typography.body, color: '#D84355', textAlign: 'center' }, retry: { minHeight: 44, minWidth: 110, borderRadius: 12, backgroundColor: '#6A4FB3', alignItems: 'center', justifyContent: 'center' }, retryText: { color: '#FFFFFF', fontFamily: 'Lato_700Bold', fontSize: 14 }
 });

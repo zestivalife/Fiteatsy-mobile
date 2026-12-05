@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.blueDark,
     color: colors.white,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     marginBottom: spacing.xxs
   },
   bubbleText: {

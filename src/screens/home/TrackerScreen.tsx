@@ -2077,7 +2077,7 @@ const styles = StyleSheet.create({
   tabText: {
     ...typography.bodyStrong,
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     color: colors.textSecondary
   },
   tabTextActive: {
@@ -2102,7 +2102,7 @@ const styles = StyleSheet.create({
   rangeText: {
     ...typography.caption,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     color: colors.textSecondary
   },
   rangeTextActive: {
@@ -2144,12 +2144,12 @@ const styles = StyleSheet.create({
   },
   pssEntryKicker: {
     ...typography.caption,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     color: MIND_ACCENT
   },
   pssEntryTitle: {
     ...typography.bodyStrong,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     color: '#FFFFFF'
   },
   pssEntryCopy: {
@@ -2215,7 +2215,7 @@ const styles = StyleSheet.create({
     ...typography.bodyStrong,
     fontSize: 12,
     lineHeight: 12,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     letterSpacing: 0.1,
     color: '#A7AFB8'
   },
@@ -2237,7 +2237,7 @@ const styles = StyleSheet.create({
     ...typography.section,
     fontSize: 20,
     lineHeight: 26,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     color: TRACKER_TEXT
   },
   healthPanelIntro: {
@@ -2778,7 +2778,7 @@ const styles = StyleSheet.create({
     ...typography.bodyStrong,
     fontSize: 16,
     lineHeight: 22,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     color: BRAND_GREEN,
     marginBottom: 10
   },
@@ -2786,7 +2786,7 @@ const styles = StyleSheet.create({
     ...typography.body,
     fontSize: 16,
     lineHeight: 24,
-    fontFamily: 'Exo_500Medium',
+    fontFamily: 'Lato_500Medium',
     color: TRACKER_MUTED
   },
   heartInsightCard: {
@@ -3067,7 +3067,7 @@ const styles = StyleSheet.create({
   insightTitle: {
     ...typography.bodyStrong,
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     marginBottom: 4,
     color: '#000000'
   },
@@ -3077,7 +3077,7 @@ const styles = StyleSheet.create({
   insightCopy: {
     ...typography.body,
     fontSize: 12,
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     color: '#000000'
   },
   insightCopyDark: {

@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     ...typography.caption,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     color: MIND_ACCENT
   },
   title: {
@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
   },
   panelTitle: {
     ...typography.bodyStrong,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     color: TEXT
   },
   panelCopy: {
@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
   },
   questionText: {
     ...typography.section,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     color: TEXT
   },
   optionsStack: {
@@ -626,7 +626,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   scoreValue: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 68,
     lineHeight: 76,
     color: TEXT

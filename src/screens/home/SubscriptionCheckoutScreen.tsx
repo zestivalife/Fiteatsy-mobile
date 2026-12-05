@@ -75,10 +75,10 @@ export const SubscriptionCheckoutScreen = ({ navigation, route }: Props) => {
 };
 
 const styles = StyleSheet.create({
-  screen: { gap: 16 }, title: { fontFamily: 'Exo_700Bold', fontSize: 28 }, card: { borderWidth: 1, borderRadius: 18, padding: 18, gap: 10 },
-  plan: { fontFamily: 'Exo_700Bold', fontSize: 21 }, body: { fontFamily: 'Exo_400Regular', fontSize: 14, lineHeight: 20 },
+  screen: { gap: 16 }, title: { fontFamily: 'Lato_700Bold', fontSize: 28 }, card: { borderWidth: 1, borderRadius: 18, padding: 18, gap: 10 },
+  plan: { fontFamily: 'Lato_700Bold', fontSize: 21 }, body: { fontFamily: 'Lato_400Regular', fontSize: 14, lineHeight: 20 },
   line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, totalLine: { borderTopWidth: 1, borderTopColor: '#302B3C', paddingTop: 12, marginTop: 4, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  value: { fontFamily: 'Exo_600SemiBold', fontSize: 14 }, total: { fontFamily: 'Exo_700Bold', fontSize: 22 }, note: { fontFamily: 'Exo_400Regular', fontSize: 13, lineHeight: 19 },
-  state: { alignItems: 'center', gap: 14, paddingVertical: 28 }, error: { color: '#F5A3AE', fontFamily: 'Exo_500Medium', fontSize: 14, lineHeight: 20 },
-  primary: { minHeight: 48, borderRadius: 12, backgroundColor: '#6A4FB3', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 }, primaryText: { color: '#FFFFFF', fontFamily: 'Exo_700Bold', fontSize: 15 }, disabled: { opacity: 0.6 }
+  value: { fontFamily: 'Lato_600SemiBold', fontSize: 14 }, total: { fontFamily: 'Lato_700Bold', fontSize: 22 }, note: { fontFamily: 'Lato_400Regular', fontSize: 13, lineHeight: 19 },
+  state: { alignItems: 'center', gap: 14, paddingVertical: 28 }, error: { color: '#F5A3AE', fontFamily: 'Lato_500Medium', fontSize: 14, lineHeight: 20 },
+  primary: { minHeight: 48, borderRadius: 12, backgroundColor: '#6A4FB3', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 }, primaryText: { color: '#FFFFFF', fontFamily: 'Lato_700Bold', fontSize: 15 }, disabled: { opacity: 0.6 }
 });

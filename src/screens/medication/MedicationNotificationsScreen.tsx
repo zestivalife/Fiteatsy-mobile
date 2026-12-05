@@ -18,22 +18,22 @@ const medicationTheme = {
 
 const typography = {
   section: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 24,
     lineHeight: 30
   },
   bodyStrong: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 17,
     lineHeight: 24
   },
   body: {
-    fontFamily: 'Exo_500Medium',
+    fontFamily: 'Lato_500Medium',
     fontSize: 16,
     lineHeight: 23
   },
   caption: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 13,
     lineHeight: 18
   }

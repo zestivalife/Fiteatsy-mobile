@@ -610,7 +610,7 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     color: colors.white,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Lato_700Bold'
   },
   timerWrap: {
     marginTop: 24,

@@ -83,48 +83,48 @@ export const radius = {
 } as const;
 
 export const typography: Record<string, TextStyle> = {
-  display: { fontFamily: 'Exo_700Bold', fontSize: 24, lineHeight: 30 },
-  screenTitle: { fontFamily: 'Exo_600SemiBold', fontSize: 16, lineHeight: 22 },
-  screenSubtitle: { fontFamily: 'Exo_400Regular', fontSize: 14, lineHeight: 20 },
-  sectionTitle: { fontFamily: 'Exo_600SemiBold', fontSize: 16, lineHeight: 22 },
-  cardTitle: { fontFamily: 'Exo_600SemiBold', fontSize: 14, lineHeight: 20 },
-  bodyMedium: { fontFamily: 'Exo_500Medium', fontSize: 14, lineHeight: 20 },
-  bodySmall: { fontFamily: 'Exo_400Regular', fontSize: 14, lineHeight: 20 },
-  subtext: { fontFamily: 'Exo_400Regular', fontSize: 12, lineHeight: 17 },
-  label: { fontFamily: 'Exo_500Medium', fontSize: 12, lineHeight: 17 },
-  button: { fontFamily: 'Exo_600SemiBold', fontSize: 16, lineHeight: 20 },
-  tab: { fontFamily: 'Exo_600SemiBold', fontSize: 14, lineHeight: 18 },
-  badge: { fontFamily: 'Exo_600SemiBold', fontSize: 11, lineHeight: 14 },
-  metric: { fontFamily: 'Exo_700Bold', fontSize: 24, lineHeight: 30 },
-  metricSmall: { fontFamily: 'Exo_600SemiBold', fontSize: 16, lineHeight: 22 },
-  navigationLabel: { fontFamily: 'Exo_500Medium', fontSize: 12, lineHeight: 15 },
+  display: { fontFamily: 'Lato_700Bold', fontSize: 24, lineHeight: 30 },
+  screenTitle: { fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 22 },
+  screenSubtitle: { fontFamily: 'Lato_400Regular', fontSize: 14, lineHeight: 20 },
+  sectionTitle: { fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 22 },
+  cardTitle: { fontFamily: 'Lato_600SemiBold', fontSize: 14, lineHeight: 20 },
+  bodyMedium: { fontFamily: 'Lato_500Medium', fontSize: 14, lineHeight: 20 },
+  bodySmall: { fontFamily: 'Lato_400Regular', fontSize: 14, lineHeight: 20 },
+  subtext: { fontFamily: 'Lato_400Regular', fontSize: 12, lineHeight: 17 },
+  label: { fontFamily: 'Lato_500Medium', fontSize: 12, lineHeight: 17 },
+  button: { fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 20 },
+  tab: { fontFamily: 'Lato_600SemiBold', fontSize: 14, lineHeight: 18 },
+  badge: { fontFamily: 'Lato_600SemiBold', fontSize: 11, lineHeight: 14 },
+  metric: { fontFamily: 'Lato_700Bold', fontSize: 24, lineHeight: 30 },
+  metricSmall: { fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 22 },
+  navigationLabel: { fontFamily: 'Lato_500Medium', fontSize: 12, lineHeight: 15 },
   titleXL: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     fontSize: 30,
     lineHeight: 36
   },
   title: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 24,
     lineHeight: 30
   },
   section: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 20,
     lineHeight: 26
   },
   body: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
   bodyStrong: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 14,
     lineHeight: 20
   },
   caption: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 12,
     lineHeight: 17
   }

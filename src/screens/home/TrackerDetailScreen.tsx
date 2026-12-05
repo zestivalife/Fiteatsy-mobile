@@ -371,12 +371,12 @@ const styles = StyleSheet.create({
     ...typography.title,
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Lato_700Bold'
   },
   subtitle: {
     ...typography.body,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     color: colors.textSecondary,
     marginTop: 2
   },
@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...typography.bodyStrong,
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Lato_700Bold',
     marginBottom: 8
   },
   trendLegendRow: {

@@ -51,27 +51,27 @@ const medicationTheme = {
 
 const typography = {
   hero: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
   section: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
   bodyStrong: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Lato_600SemiBold',
     fontSize: 14,
     lineHeight: 20
   },
   body: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Lato_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
   caption: {
-    fontFamily: 'Exo_500Medium',
+    fontFamily: 'Lato_500Medium',
     fontSize: 12,
     lineHeight: 17
   }

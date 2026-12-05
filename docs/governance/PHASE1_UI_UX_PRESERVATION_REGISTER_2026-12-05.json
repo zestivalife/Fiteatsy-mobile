@@ -37,6 +37,38 @@
     "targeted-regression-tests",
     "engineering-documentation"
   ],
+  "narrowExceptions": [
+    {
+      "id": "TRACKER_STANDARD_TEXT_LATO_2026_12_05",
+      "paths": [
+        "src/screens/home/TrackerScreen.tsx",
+        "src/screens/home/TrackerDetailScreen.tsx"
+      ],
+      "authorised": [
+        "standard tab, CTA, heading, card-title, descriptive and recommendation text font-family changes"
+      ],
+      "excluded": [
+        "particle-field labels",
+        "heart, sleep and recovery visualisation labels",
+        "score-ring labels",
+        "chart labels",
+        "metric-visualisation typography",
+        "dimensions, layouts, animations, score/data bindings and interaction behaviour"
+      ]
+    }
+  ],
+  "stageEvidence": {
+    "stageBTypography": {
+      "status": "AUTOMATED_VERIFICATION_ONLY",
+      "latoVariants": ["400Regular", "500Medium", "600SemiBold", "700Bold"],
+      "license": "SIL Open Font License 1.1",
+      "starOrbSourceBoundary": "UNCHANGED",
+      "typescript": "PASS",
+      "mobileJest": { "status": "PASS", "suites": 92, "tests": 525 },
+      "androidPhysical": "NOT_VERIFIED",
+      "iosPhysical": "NOT_VERIFIED"
+    }
+  },
   "blockedChangeClasses": [
     "star-orb-or-recovery-core",
     "score-formulas-or-methodology",
