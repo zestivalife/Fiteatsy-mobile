@@ -230,7 +230,7 @@ export const MedicationCalendarScreen = () => {
 
   const renderTabs = () => (
     <SegmentedTabs
-      tabs={[{ key: 'today', label: 'Today' }, { key: 'medications', label: 'My Medications' }, { key: 'history', label: 'History' }]}
+      tabs={[{ key: 'today', label: 'Today' }, { key: 'medications', label: 'Medications' }, { key: 'history', label: 'History' }]}
       value={activeTab}
       onChange={setActiveTab}
     />
@@ -264,6 +264,18 @@ export const MedicationCalendarScreen = () => {
         <View style={styles.nextDoseSummary}>
           <Text style={styles.mutedLabel}>Next dose</Text>
           <Text style={styles.nextDoseTime}>{nextDose ? formatTime(nextDose.scheduledForISO) : '--'}</Text>
+        </View>
+        <View style={styles.doseCounters} accessibilityLabel={`${counts.taken} taken, ${counts.pending} pending, ${counts.missed} missed doses`}>
+          {[
+            { label: 'Taken', value: counts.taken, color: medicationTheme.taken },
+            { label: 'Pending', value: counts.pending, color: medicationTheme.upcoming },
+            { label: 'Missed', value: counts.missed, color: medicationTheme.missed }
+          ].map((counter) => (
+            <View key={counter.label} style={styles.doseCounter}>
+              <Text style={[styles.doseCounterValue, { color: counter.color }]}>{counter.value}</Text>
+              <Text style={styles.doseCounterLabel}>{counter.label}</Text>
+            </View>
+          ))}
         </View>
         {renderProgressSegments()}
       </View>
@@ -575,6 +587,24 @@ const styles = StyleSheet.create({
   progressSegments: {
     flexDirection: 'row',
     gap: 6
+  },
+  doseCounters: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm
+  },
+  doseCounter: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2
+  },
+  doseCounterValue: {
+    ...typography.bodyStrong
+  },
+  doseCounterLabel: {
+    ...typography.caption,
+    color: medicationTheme.muted
   },
   progressSegment: {
     flex: 1,

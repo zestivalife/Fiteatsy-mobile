@@ -628,9 +628,9 @@ const MedicationCard = ({ timeline, onPress }: { timeline: MedicationTimelineEnt
   const total = Math.max(1, timeline.length);
 
   return (
-  <Pressable onPress={onPress} style={styles.infoCard} accessibilityRole="button" accessibilityLabel="Open medication logs">
+  <Pressable onPress={onPress} style={styles.infoCard} accessibilityRole="button" accessibilityLabel={`${taken} taken, ${pending} pending, and ${missed} missed medication doses. Open medication logs.`}>
     <View style={styles.cardTitleRow}>
-      <Text style={styles.cardTitle}>Medication</Text>
+      <Text style={styles.medicationCardTitle}>Medication</Text>
       <Ionicons name="medical-outline" size={22} color="#F4F7F4" />
     </View>
     <View style={styles.medicationMetrics}>
@@ -1009,26 +1009,34 @@ const styles = StyleSheet.create({
   },
   medMetric: {
     flex: 1,
-    alignItems: 'flex-start',
-    paddingLeft: 0
+    minWidth: 0,
+    alignItems: 'center'
   },
   medMetricDivider: {
     borderLeftWidth: 1,
-    borderLeftColor: '#343636',
-    paddingLeft: 10
+    borderLeftColor: '#343636'
   },
   medValue: {
     color: '#FFFFFF',
-    fontFamily: font.medium,
+    fontFamily: 'Lato_500Medium',
     fontSize: 14,
-    lineHeight: 17
+    lineHeight: 17,
+    textAlign: 'center'
   },
   medLabel: {
     marginTop: 8,
     color: '#A7AFB8',
-    fontFamily: font.regular,
+    fontFamily: 'Lato_400Regular',
     fontSize: 11,
-    lineHeight: 13
+    lineHeight: 13,
+    textAlign: 'center',
+    alignSelf: 'stretch'
+  },
+  medicationCardTitle: {
+    color: '#FFFFFF',
+    fontFamily: 'Lato_700Bold',
+    fontSize: 12,
+    lineHeight: 14
   },
   cardAction: {
     marginTop: 'auto',

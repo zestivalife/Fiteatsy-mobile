@@ -26,7 +26,7 @@ describe('FITEATSY accepted product baseline regression contracts', () => {
     const medicationUtils = read('src/services/medicationUtils.ts');
 
     expect(navigation).toContain('component={MedicationCalendarScreen}');
-    ['Medication Tracker', "Today's Progress", 'Take now', 'Snooze', 'Skip', "TODAY'S SCHEDULE", 'My Medications', 'History', '7 Days', '30 Days', 'DOSE LOG'].forEach((label) => expect(medication).toContain(label));
+    ['Medication Tracker', "Today's Progress", 'Take now', 'Snooze', 'Skip', "TODAY'S SCHEDULE", 'Medications', 'History', '7 Days', '30 Days', 'DOSE LOG'].forEach((label) => expect(medication).toContain(label));
     expect(medication).toContain('PageHeader');
     expect(medication).toContain('SegmentedTabs');
     expect(medicationUtils).toContain("MEDICATION_TIME_ZONE = 'Asia/Kolkata'");

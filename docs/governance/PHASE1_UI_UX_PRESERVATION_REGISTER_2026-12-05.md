@@ -73,6 +73,14 @@ It excludes all particle-field labels, heart/sleep/recovery visualisation labels
 - Mobile regression: PASS — 92 suites, 525 tests.
 - Android physical rendering: NOT VERIFIED; iOS physical rendering: NOT VERIFIED. Builds and releases remain out of scope until separately approved.
 
+## Stage D evidence — Medication presentation
+
+- The shared Medication Tracker now uses the compact `Today` / `Medications` / `History` labels, avoiding a three-tab truncation on narrow viewports.
+- The existing, already-calculated Taken, Pending and Missed values are shown as a readable status row. No medication status, schedule, adherence or action calculation changed.
+- The Journey medication card centres the existing counters and keeps the Star Orb, Recovery Core and their styles outside the changed style boundary.
+- TypeScript: PASS. Mobile regression: PASS — 93 suites, 527 tests.
+- Physical Android and iOS rendering remains **NOT VERIFIED**; no native build, deployment or installation is authorised in this phase.
+
 ## Deferred functional issue register
 
 Functional defects discovered while changing presentation must be recorded here or in a subsequent issue register, not corrected incidentally. Initial deferred domains: health and nutrition sync latency, runtime cache propagation, food-search contract failures, score methodology/coverage, medication engine behaviour, report extraction/persistence, Mind trigger frequency, OTP/session logic, Consultant propagation and native ingestion.

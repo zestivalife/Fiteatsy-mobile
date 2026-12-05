@@ -67,6 +67,23 @@
       "mobileJest": { "status": "PASS", "suites": 92, "tests": 525 },
       "androidPhysical": "NOT_VERIFIED",
       "iosPhysical": "NOT_VERIFIED"
+    },
+    "stageDMedicationPresentation": {
+      "status": "AUTOMATED_VERIFICATION_ONLY",
+      "scope": [
+        "compact Medication Tracker tab label",
+        "read-only Taken/Pending/Missed presentation",
+        "Journey medication counter alignment and accessibility label"
+      ],
+      "unchanged": [
+        "medication schedule engine",
+        "medication action handlers",
+        "adherence calculations",
+        "Star Orb and Recovery Core"
+      ],
+      "typescript": "PASS",
+      "mobileJest": { "status": "PASS", "suites": 93, "tests": 527 },
+      "physicalDevices": "NOT_VERIFIED"
     }
   },
   "blockedChangeClasses": [
