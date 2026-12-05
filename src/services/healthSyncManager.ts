@@ -297,10 +297,14 @@ export const runHealthSync = async (
     }
     uploadCompleted = rejected === 0 && pending.length === 0;
     if(uploadCompleted){
-      await withHealthSyncPipelineTimeout(postJson('/v1/health/intelligence:recalculate',{
-        healthDay:new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString().slice(0,10),
-        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',
-        aggregateAssertions:canonicalAggregates
+      await withHealthSyncPipelineTimeout(apiFetch('/v1/health/intelligence:recalculate',{
+        method:'POST',
+        body:JSON.stringify({
+          healthDay:new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString().slice(0,10),
+          timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',
+          aggregateAssertions:canonicalAggregates
+        }),
+        timeoutMs:60_000
       }),'health_sync_recalculation_timeout');
       await markLocalHealthUploaded(localScope,true);
     }
