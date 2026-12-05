@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "phase": "cross-platform-ui-ux-parity",
+  "recordedAt": "2026-12-05",
+  "baseline": {
+    "authoritativeSharedCommit": "fd38f75f3a842aa3915403c84623f866ce05b3db",
+    "frozenIosCommit": "7ebb4b745116210bc041775a66c3373eac7f3422",
+    "androidNativeValidationCommit": "46f9e210f70f063e39f36d290598e8785394a926",
+    "phaseBranch": "codex/phase1-cross-platform-ux-parity",
+    "validation": {
+      "typescript": "PASS",
+      "mobileJest": { "status": "PASS", "suites": 92, "tests": 523 },
+      "androidPhysical": "NOT_VERIFIED",
+      "iosPhysical": "NOT_VERIFIED"
+    }
+  },
+  "protectedContracts": [
+    { "id": "STARTUP_SPLASH", "classification": "FROZEN", "paths": ["App.tsx", "src/screens/auth/SplashScreen.tsx", "ios/Fiteatsy/Supporting/Expo.plist", "android/app/src/main/AndroidManifest.xml"] },
+    { "id": "AUTH_AND_ONBOARDING", "classification": "FROZEN", "paths": ["src/screens/auth", "src/screens/onboarding", "src/state/AppContext.tsx"] },
+    { "id": "STAR_ORB_RECOVERY_CORE", "classification": "FROZEN", "paths": ["src/screens/home/HomeScreen.tsx", "src/assets/fiteatsy-home", "src/services/canonicalHealthSyncCoordinator.ts"] },
+    { "id": "HEALTH_INGESTION", "classification": "FROZEN", "paths": ["src/services/appleHealthService.ts", "src/services/healthConnectService.ts", "modules/fiteatsy-healthkit"] },
+    { "id": "MEDICATION_FUNCTION", "classification": "FROZEN", "paths": ["src/services/medicationUtils.ts", "src/services/medicationNotificationService.ts"] },
+    { "id": "NUTRITION_FUNCTION", "classification": "FROZEN", "paths": ["src/services/nutritionExperienceService.ts", "backend/src/modules/nutrition"] },
+    { "id": "FOOD_PREFERENCES_FUNCTION", "classification": "FROZEN", "paths": ["src/screens/onboarding/FoodPreferencesScreen.tsx", "src/services"] },
+    { "id": "REPORTS_FUNCTION", "classification": "FROZEN", "paths": ["src/screens/home/ReportsScreen.tsx", "backend/src/modules/reports"] },
+    { "id": "ASSESSMENTS_FUNCTION", "classification": "FROZEN", "paths": ["src/screens/assessments", "src/components/MindCheckInSheet.tsx"] },
+    { "id": "PRIMARY_NAVIGATION", "classification": "FROZEN", "paths": ["src/navigation", "src/components/FloatingTabBar.tsx"] },
+    { "id": "BACKEND_AND_CONSULTANT", "classification": "OUT_OF_SCOPE", "paths": ["backend", "consultants-dashboards"] }
+  ],
+  "authorisedChangeClasses": [
+    "shared-typography-excluding-star-orb",
+    "responsive-presentation",
+    "medication-presentation",
+    "health-connect-guidance-presentation",
+    "nutrition-and-food-preferences-presentation",
+    "screen-level-ux-presentation",
+    "targeted-regression-tests",
+    "engineering-documentation"
+  ],
+  "blockedChangeClasses": [
+    "star-orb-or-recovery-core",
+    "score-formulas-or-methodology",
+    "health-ingestion-or-sync-architecture",
+    "api-contracts-or-database",
+    "nutrition-or-medication-business-logic",
+    "authentication-or-session-architecture",
+    "consultant-authorisation",
+    "native-credentials-or-project-regeneration",
+    "release-or-deployment"
+  ],
+  "worktreeProtection": [
+    {
+      "path": "/Users/l.paunikar/Desktop/fiteatsy-mobile",
+      "status": "DIRTY_PRESERVE_UNTOUCHED",
+      "head": "8eda760d1a4a1f26cafe1a9e2163fe2853cbcff3"
+    },
+    {
+      "path": "/private/tmp/fiteatsy-android-unified-source-parity",
+      "status": "DIRTY_PRESERVE_UNTOUCHED",
+      "head": "fd38f75f3a842aa3915403c84623f866ce05b3db",
+      "note": "Contains pre-existing EAS-induced Android manifest header removal; not accepted for Phase 1."
+    }
+  ]
+}
