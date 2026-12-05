@@ -124,6 +124,40 @@ export type HealthConnectPermissionPreparation = {
   permissionStates: HealthConnectRuntimeDiagnostics['permissionStates'];
 };
 
+export type HealthConnectProviderAvailability =
+  | 'AVAILABLE'
+  | 'INSTALL_REQUIRED'
+  | 'UPDATE_REQUIRED'
+  | 'UNSUPPORTED'
+  | 'CHECK_FAILED';
+
+export const resolveHealthConnectProviderAvailability = (
+  sdkStatus: number,
+  androidApiLevel: number
+): HealthConnectProviderAvailability => {
+  if (sdkStatus === SdkAvailabilityStatus.SDK_AVAILABLE) return 'AVAILABLE';
+  if (sdkStatus === SdkAvailabilityStatus.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED) return 'UPDATE_REQUIRED';
+  if (sdkStatus === SdkAvailabilityStatus.SDK_UNAVAILABLE) {
+    return androidApiLevel >= 26 ? 'INSTALL_REQUIRED' : 'UNSUPPORTED';
+  }
+  return 'CHECK_FAILED';
+};
+
+/**
+ * Reads only the native provider availability state. This intentionally does
+ * not request permissions, read health records, or affect sync checkpoints.
+ */
+export const inspectHealthConnectProviderAvailability = async (): Promise<HealthConnectProviderAvailability> => {
+  if (Platform.OS !== 'android') return 'UNSUPPORTED';
+  const androidApiLevel = typeof Platform.Version === 'number' ? Platform.Version : Number(Platform.Version);
+  try {
+    const sdkStatus = await withHealthConnectTimeout(getSdkStatus());
+    return resolveHealthConnectProviderAvailability(sdkStatus, Number.isFinite(androidApiLevel) ? androidApiLevel : 0);
+  } catch {
+    return 'CHECK_FAILED';
+  }
+};
+
 const summarizePermissions = (granted: Array<HealthConnectReadPermission>): HealthConnectPermissionPreparation => {
   const grantedSet = new Set(granted.map((permission) => toPermissionKey(permission)));
   const permissionStates = {

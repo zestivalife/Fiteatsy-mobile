@@ -13,6 +13,9 @@ jest.mock('../src/components/Screen', () => ({
 jest.mock('../src/components/AppBackButton', () => ({
   AppBackButton: () => require('react').createElement(require('react-native').Text, null, 'Back')
 }));
+jest.mock('../src/hooks/useHealthConnectProviderAvailability', () => ({
+  useHealthConnectProviderAvailability: () => ({ availability: 'NOT_APPLICABLE', permissionState: 'UNKNOWN', checkedAtISO: null, refresh: jest.fn() })
+}));
 jest.mock('../src/state/AppContext', () => ({ useAppContext: () => ({
   themeMode: 'dark', onboarding: null, setOnboarding: jest.fn(), setWearableSetupCompleted: jest.fn()
 }) }));

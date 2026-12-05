@@ -84,6 +84,26 @@
       "typescript": "PASS",
       "mobileJest": { "status": "PASS", "suites": 93, "tests": 527 },
       "physicalDevices": "NOT_VERIFIED"
+    },
+    "stageEHealthConnectOnboarding": {
+      "status": "AUTOMATED_VERIFICATION_ONLY",
+      "scope": [
+        "read-only provider availability discovery",
+        "foreground availability recheck",
+        "install, update, unsupported-device and retry presentation",
+        "existing permission entry-point presentation"
+      ],
+      "unchanged": [
+        "Health Connect record queries",
+        "native metric ingestion",
+        "health sync queue and checkpoints",
+        "backend ingestion",
+        "Apple Health / HealthKit behaviour",
+        "Recovery and health intelligence calculations"
+      ],
+      "typescript": "PASS",
+      "mobileJest": { "status": "PASS", "suites": 94, "tests": 529 },
+      "physicalDevices": "NOT_VERIFIED"
     }
   },
   "blockedChangeClasses": [

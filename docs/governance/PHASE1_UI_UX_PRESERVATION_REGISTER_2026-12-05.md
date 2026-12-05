@@ -81,6 +81,15 @@ It excludes all particle-field labels, heart/sleep/recovery visualisation labels
 - TypeScript: PASS. Mobile regression: PASS — 93 suites, 527 tests.
 - Physical Android and iOS rendering remains **NOT VERIFIED**; no native build, deployment or installation is authorised in this phase.
 
+## Stage E evidence — Android Health Connect onboarding
+
+- Added a read-only native provider-availability check for Android. It does not request permission, read a health record, start a sync or alter a checkpoint.
+- Health Data and Connected Health now distinguish provider availability from actual connection state, and present Install, Update, unsupported-device and recheck guidance truthfully.
+- Android foreground return rechecks provider availability and existing read-permission summary without asking the user to force-close the app.
+- The existing iOS Apple Health path, canonical health synchronisation, native metric queries, upload queue, aggregates and score calculations are unchanged.
+- TypeScript: PASS. Mobile regression: PASS — 94 suites, 529 tests.
+- Android physical rendering: NOT VERIFIED; iOS physical rendering: NOT VERIFIED. Builds and releases remain out of scope until separately approved.
+
 ## Deferred functional issue register
 
 Functional defects discovered while changing presentation must be recorded here or in a subsequent issue register, not corrected incidentally. Initial deferred domains: health and nutrition sync latency, runtime cache propagation, food-search contract failures, score methodology/coverage, medication engine behaviour, report extraction/persistence, Mind trigger frequency, OTP/session logic, Consultant propagation and native ingestion.

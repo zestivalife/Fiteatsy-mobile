@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -12,6 +12,8 @@ import {
   type CanonicalHealthMetricState
 } from '../../services/canonicalHealthSyncCoordinator';
 import { useAppContext } from '../../state/AppContext';
+import { useHealthConnectProviderAvailability } from '../../hooks/useHealthConnectProviderAvailability';
+import { healthConnectProviderGuidance } from '../../utils/healthConnectProviderPresentation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HealthData'>;
 type Section = 'Activity' | 'Sleep' | 'Heart & Vitals' | 'Body & Mind';
@@ -64,7 +66,20 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
   const { themeMode, onboarding, setOnboarding, setWearableSetupCompleted, authSession } = useAppContext();
   const palette = getThemeColors(themeMode);
   const health = useCanonicalHealthSyncCoordinator();
+  const healthConnectProvider = useHealthConnectProviderAvailability();
   const connected = health.providerState === 'CONNECTED';
+  const androidHealthConnectGuidance = Platform.OS === 'android'
+    ? healthConnectProviderGuidance(healthConnectProvider.availability === 'NOT_APPLICABLE' ? 'CHECK_FAILED' : healthConnectProvider.availability)
+    : null;
+  const hasPartialHealthConnectAccess = Platform.OS === 'android'
+    && healthConnectProvider.availability === 'AVAILABLE'
+    && healthConnectProvider.permissionState === 'PARTIAL';
+  const sourceSubtitle = androidHealthConnectGuidance?.body
+    ?? (hasPartialHealthConnectAccess
+      ? 'Some authorised Health Connect categories are available on this device.'
+      : connected
+        ? `Live data available from ${health.sourceName}`
+        : `Connect ${health.sourceName} to read the health categories you authorise.`);
   const liveRefreshStarted = useRef(false);
   const loading = !health.localHydrated;
   const refreshing = health.metrics.some((metric) => metric.queryState === 'QUERYING');
@@ -114,6 +129,20 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
     void health.requestAccess();
   }, [health]);
 
+  const openHealthConnectStore = useCallback(() => {
+    const marketUrl = 'market://details?id=com.google.android.apps.healthdata';
+    const webUrl = 'https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata';
+    void Linking.openURL(marketUrl).catch(() => Linking.openURL(webUrl)).catch(() => undefined);
+  }, []);
+
+  const handleAndroidProviderAction = useCallback(() => {
+    if (androidHealthConnectGuidance?.action === 'STORE') {
+      openHealthConnectStore();
+      return;
+    }
+    if (androidHealthConnectGuidance?.action === 'RECHECK') void healthConnectProvider.refresh();
+  }, [androidHealthConnectGuidance?.action, healthConnectProvider, openHealthConnectStore]);
+
   const finishOnboarding = useCallback(() => {
     setWearableSetupCompleted(true);
     if (onboarding) setOnboarding({ ...onboarding, wearablePreference: connected ? 'sync' : 'later' });
@@ -134,13 +163,13 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
     <Screen
       scroll
       contentStyle={styles.content}
-      refreshControl={connected ? <RefreshControl refreshing={refreshing} onRefresh={refresh} /> : undefined}
+      refreshControl={connected && !androidHealthConnectGuidance ? <RefreshControl refreshing={refreshing} onRefresh={refresh} /> : undefined}
     >
       <View style={styles.header}>
         <AppBackButton iconOnly={false} />
         <View style={styles.headingCopy}>
           <Text style={[styles.title, { color: palette.textPrimary }]}>Health Data</Text>
-          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>Live data available from {health.sourceName}</Text>
+          <Text style={[styles.subtitle, { color: palette.textSecondary }]}>{sourceSubtitle}</Text>
         </View>
       </View>
 
@@ -152,29 +181,41 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
           <Text style={[styles.noticeTitle, { color: palette.textPrimary }]}>{health.sourceName}</Text>
           <Text style={[styles.noticeText, { color: palette.textSecondary }]}>Read-only data from this {Platform.OS === 'ios' ? 'iPhone' : 'device'}</Text>
         </View>
-        <Ionicons name={connected ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={connected ? palette.success : palette.textMuted} />
+        <Ionicons name={connected && !androidHealthConnectGuidance ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={connected && !androidHealthConnectGuidance ? palette.success : palette.textMuted} />
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Sync with ${health.sourceName}`}
-        accessibilityHint={`Requests permission to read supported health data from ${health.sourceName}, then starts syncing it.`}
-        disabled={refreshing}
-        onPress={syncWithHealthProvider}
-        style={({ pressed }) => [styles.syncButton, { backgroundColor: palette.blue, opacity: pressed || refreshing ? 0.7 : 1 }]}
-      >
-        {refreshing ? <ActivityIndicator color="#FFFFFF" /> : <Ionicons name="sync" size={20} color="#FFFFFF" />}
-        <Text style={styles.refreshText}>{refreshing ? 'Syncing…' : 'Sync'}</Text>
-      </Pressable>
+      {androidHealthConnectGuidance?.actionLabel ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={androidHealthConnectGuidance.actionLabel}
+          onPress={handleAndroidProviderAction}
+          style={({ pressed }) => [styles.syncButton, { backgroundColor: palette.blue, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Ionicons name={androidHealthConnectGuidance.action === 'STORE' ? 'download-outline' : 'refresh-outline'} size={20} color="#FFFFFF" />
+          <Text style={styles.refreshText}>{androidHealthConnectGuidance.actionLabel}</Text>
+        </Pressable>
+      ) : !androidHealthConnectGuidance ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Sync with ${health.sourceName}`}
+          accessibilityHint={`Requests permission to read supported health data from ${health.sourceName}, then starts syncing it.`}
+          disabled={refreshing}
+          onPress={syncWithHealthProvider}
+          style={({ pressed }) => [styles.syncButton, { backgroundColor: palette.blue, opacity: pressed || refreshing ? 0.7 : 1 }]}
+        >
+          {refreshing ? <ActivityIndicator color="#FFFFFF" /> : <Ionicons name="sync" size={20} color="#FFFFFF" />}
+          <Text style={styles.refreshText}>{refreshing ? 'Syncing…' : 'Sync'}</Text>
+        </Pressable>
+      ) : null}
 
-      {!connected ? (
+      {androidHealthConnectGuidance || !connected ? (
         <View style={[styles.connectCard, { backgroundColor: palette.card, borderColor: palette.stroke }]}>
           <View style={[styles.connectIcon, { backgroundColor: palette.blueSoft }]}>
             <Ionicons name={Platform.OS === 'ios' ? 'heart' : 'fitness'} size={30} color={palette.blue} />
           </View>
-          <Text style={[styles.connectTitle, { color: palette.textPrimary }]}>{health.sourceName} is not connected</Text>
-          <Text style={[styles.connectBody, { color: palette.textSecondary }]}>Tap Sync to choose the health records you want to share. Fiteatsy only requests read access.</Text>
-          {health.message ? <Text style={[styles.connectError, { color: palette.textSecondary }]}>{health.message}</Text> : null}
+          <Text style={[styles.connectTitle, { color: palette.textPrimary }]}>{androidHealthConnectGuidance?.title ?? `${health.sourceName} is not connected`}</Text>
+          <Text style={[styles.connectBody, { color: palette.textSecondary }]}>{androidHealthConnectGuidance?.body ?? 'Tap Sync to choose the health records you want to share. Fiteatsy only requests read access.'}</Text>
+          {!androidHealthConnectGuidance && health.message ? <Text style={[styles.connectError, { color: palette.textSecondary }]}>{health.message}</Text> : null}
         </View>
       ) : loading ? (
         <View style={styles.centerState}>
@@ -229,7 +270,7 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
         </>
       )}
 
-      {connected ? (
+      {connected && !androidHealthConnectGuidance ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Refresh health data"
