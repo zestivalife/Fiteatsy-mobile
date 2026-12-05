@@ -104,6 +104,31 @@
       "typescript": "PASS",
       "mobileJest": { "status": "PASS", "suites": 94, "tests": 529 },
       "physicalDevices": "NOT_VERIFIED"
+    },
+    "stageFNutritionAndFoodPreferences": {
+      "status": "AUTOMATED_VERIFICATION_ONLY",
+      "scope": [
+        "truthful Food Preferences initial, searching, results, no-result, unavailable and request-failed presentation",
+        "retry presentation for the existing canonical catalogue request"
+      ],
+      "preservedExistingNutritionPresentation": [
+        "authoritative technical meal-head normalisation",
+        "missing meal identity, serving and nutrient presentation",
+        "meal selection, confirmation, consumption logging, Skip and Undo"
+      ],
+      "unchanged": [
+        "canonical food catalogue endpoint and API contract",
+        "preference classifications and save payload",
+        "Nutrition calculations and persistence",
+        "backend and Consultant integrations"
+      ],
+      "typescript": "PASS",
+      "mobileJest": {
+        "status": "PASS",
+        "suites": 95,
+        "tests": 531
+      },
+      "physicalDevices": "NOT_VERIFIED"
     }
   },
   "blockedChangeClasses": [

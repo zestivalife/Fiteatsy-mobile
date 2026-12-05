@@ -4,6 +4,7 @@ import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { OnboardingAction, OnboardingShell, QuestionHeader } from '../../components/onboarding/OnboardingShell';
 import { colors, radius, spacing, typography } from '../../design/tokens';
 import type { FoodCatalogueItem, FoodPreferenceProfile } from '../../services/foodPreferenceService';
+import type { FoodPreferenceSearchPresentation } from '../../utils/foodPreferenceSearchPresentation';
 
 type Choice = { label: string; value: string; icon?: keyof typeof Ionicons.glyphMap };
 type FoodMode = 'dislikedFoodIds' | 'avoidedFoodIds';
@@ -30,9 +31,10 @@ export const OnboardingFoodPreferencesFlow = ({
   setFoodQuery,
   foodItems,
   foodLoading,
-  foodError,
+  foodSearch,
   foodHasMore,
   onLoadMoreFoods,
+  onRetryFoodSearch,
   saving,
   error,
   initialStep,
@@ -47,9 +49,10 @@ export const OnboardingFoodPreferencesFlow = ({
   setFoodQuery: (query: string) => void;
   foodItems: FoodCatalogueItem[];
   foodLoading: boolean;
-  foodError: string | null;
+  foodSearch: FoodPreferenceSearchPresentation;
   foodHasMore: boolean;
   onLoadMoreFoods: () => void;
+  onRetryFoodSearch: () => void;
   saving: boolean;
   error: string | null;
   initialStep: number;
@@ -128,9 +131,9 @@ export const OnboardingFoodPreferencesFlow = ({
           <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
           <TextInput accessibilityLabel="Search verified foods" value={foodQuery} onChangeText={setFoodQuery} placeholder="Add food" placeholderTextColor={colors.textSecondary} style={styles.search} />
         </View>
-        {foodLoading ? <Text style={styles.helper}>Searching verified foods...</Text> : null}
-        {foodError ? <Text style={styles.error}>{foodError}</Text> : null}
-        {!foodLoading && !foodError ? <View style={styles.chips}>{foodItems.map((item) => <Chip key={item.id} label={item.displayName} selected={selectedFoodIds.includes(item.id)} onPress={() => update(foodMode, toggle(selectedFoodIds, item.id))} accent={preferenceAccent} />)}</View> : null}
+        {foodSearch.message ? <Text accessibilityLiveRegion="polite" style={foodSearch.state === 'UNAVAILABLE' || foodSearch.state === 'FAILED' ? styles.error : styles.helper}>{foodSearch.message}</Text> : null}
+        {foodSearch.retryLabel ? <OnboardingAction title={foodSearch.retryLabel} onPress={onRetryFoodSearch} secondary /> : null}
+        {foodSearch.state !== 'SEARCHING' && foodSearch.state !== 'UNAVAILABLE' && foodSearch.state !== 'FAILED' ? <View style={styles.chips}>{foodItems.map((item) => <Chip key={item.id} label={item.displayName} selected={selectedFoodIds.includes(item.id)} onPress={() => update(foodMode, toggle(selectedFoodIds, item.id))} accent={preferenceAccent} />)}</View> : null}
         {foodHasMore ? <OnboardingAction title={foodLoading ? 'Loading...' : 'Load more foods'} onPress={onLoadMoreFoods} disabled={foodLoading} secondary /> : null}
         <Info text="Have an allergy or intolerance? Manage health restrictions separately." />
         <View style={styles.divider} />

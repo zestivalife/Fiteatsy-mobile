@@ -90,6 +90,14 @@ It excludes all particle-field labels, heart/sleep/recovery visualisation labels
 - TypeScript: PASS. Mobile regression: PASS — 94 suites, 529 tests.
 - Android physical rendering: NOT VERIFIED; iOS physical rendering: NOT VERIFIED. Builds and releases remain out of scope until separately approved.
 
+## Stage F evidence — Nutrition and Food Preferences presentation
+
+- Existing Nutrition presentation already normalises technical meal-head identifiers from authoritative component names, retains `Food name unavailable` when identity is genuinely absent, and presents missing portions and nutrients as `Not reported`. No Nutrition service, calculation, meal-selection, logging, Skip or Undo path changed in this stage.
+- Food Preferences now gives the shared onboarding and Profile screen an explicit initial, searching, results, no-match, temporarily-unavailable and request-failed presentation. A catalogue error is never shown as a successful empty result, and users can retry the existing search request.
+- The canonical catalogue endpoint, food identity, preference classification, selected IDs and save payload are unchanged. No hardcoded foods were added.
+- TypeScript: PASS. Mobile regression: PASS — 95 suites, 531 tests.
+- Android physical rendering: NOT VERIFIED; iOS physical rendering: NOT VERIFIED. Builds and releases remain out of scope until separately approved.
+
 ## Deferred functional issue register
 
 Functional defects discovered while changing presentation must be recorded here or in a subsequent issue register, not corrected incidentally. Initial deferred domains: health and nutrition sync latency, runtime cache propagation, food-search contract failures, score methodology/coverage, medication engine behaviour, report extraction/persistence, Mind trigger frequency, OTP/session logic, Consultant propagation and native ingestion.

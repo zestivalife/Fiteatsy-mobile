@@ -29,8 +29,10 @@ describe('returning-user bootstrap and canonical Health Data Sync', () => {
   test('food preference failure remains optional and escapable', () => {
     const screen = read('src/screens/onboarding/FoodPreferencesScreen.tsx');
     const flow = read('src/screens/onboarding/OnboardingFoodPreferencesFlow.tsx');
+    const searchPresentation = read('src/utils/foodPreferenceSearchPresentation.ts');
     expect(screen).toContain('Food preferences are temporarily unavailable. You can skip this step');
-    expect(screen).toContain('Food search is temporarily unavailable. You can skip this step');
+    expect(searchPresentation).toContain('Food search is temporarily unavailable. Try again');
+    expect(flow).toContain('foodSearch.retryLabel');
     expect(screen).toContain('skipOptionalPreferences');
     expect(flow).toContain('title="Skip for now"');
     expect(flow).toContain('Keyboard.dismiss()');
