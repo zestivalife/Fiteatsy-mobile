@@ -129,6 +129,27 @@
         "tests": 531
       },
       "physicalDevices": "NOT_VERIFIED"
+    },
+    "stageGMindSettingsAndSupportPresentation": {
+      "status": "AUTOMATED_VERIFICATION_ONLY",
+      "scope": [
+        "Mind Check-in Lato typography and accessibility semantics",
+        "existing theme selector accessibility semantics and selected-configuration copy",
+        "existing support email handoff copy"
+      ],
+      "unchanged": [
+        "Mind questionnaire content, answer values, trigger frequency, draft persistence, submission and score refresh",
+        "theme preference persistence and navigation",
+        "support email destination and issue-report workflow",
+        "Tracker, Star Orb, Recovery Core, scoring, reports, notifications and subscriptions"
+      ],
+      "typescript": "PASS",
+      "mobileJest": {
+        "status": "PASS",
+        "suites": 96,
+        "tests": 534
+      },
+      "physicalDevices": "NOT_VERIFIED"
     }
   },
   "blockedChangeClasses": [

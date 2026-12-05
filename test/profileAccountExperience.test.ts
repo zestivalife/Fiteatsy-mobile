@@ -33,6 +33,15 @@ describe('profile and account experience contract', () => {
     expect(screen).toContain('previous');
   });
 
+  test('settings and support clarify existing choices without changing their destinations', () => {
+    const preferences = read('src/screens/profile/AppPreferencesScreen.tsx');
+    const support = read('src/screens/profile/HelpSupportScreen.tsx');
+    expect(preferences).toContain('English and metric units are currently selected for this app.');
+    expect(preferences).toContain('accessibilityRole="radio"');
+    expect(support).toContain('Open your email app');
+    expect(support).toContain('mailto:${supportEmail}');
+  });
+
   test('connected health is device-platform aware and reuses canonical sync', () => {
     const screen = read('src/screens/profile/ConnectedHealthScreen.tsx');
     const hub = read('src/screens/home/ProfileScreen.tsx');

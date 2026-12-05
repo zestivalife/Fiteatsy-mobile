@@ -98,9 +98,19 @@ It excludes all particle-field labels, heart/sleep/recovery visualisation labels
 - TypeScript: PASS. Mobile regression: PASS — 95 suites, 531 tests.
 - Android physical rendering: NOT VERIFIED; iOS physical rendering: NOT VERIFIED. Builds and releases remain out of scope until separately approved.
 
+## Stage G evidence — Mind, settings and support presentation
+
+- The shared Mind Check-in sheet now uses the registered Lato family while preserving all existing text sizes, question content, answer values, local draft persistence, server submission, same-day update and Mind-score refresh behaviour.
+- Mind Check-in progress, answer choices, saved confirmation and retryable error states have explicit accessibility semantics. The close affordance now has a 44-point target; no trigger-frequency or dismissal logic changed.
+- Settings uses radio-group semantics for the existing theme choices and tells the user which existing language-and-unit configuration is selected. No preference state, theme persistence or navigation changed.
+- Help & Support now makes the existing external email handoff explicit. The `mailto:` destination, issue form and issue-tracking routes are unchanged.
+- Tracker and Tracker Detail were audited but not modified in Stage G because the narrow typography exception keeps their protected visualisation surfaces out of scope. Existing Health Reports, PSS-10, notifications and subscriptions already provide explicit loading, empty, unavailable and retry states; no safe presentation-only defect was established from source inspection.
+- TypeScript: PASS. Mobile regression: PASS — 96 suites, 534 tests. Jest emitted its existing post-run asynchronous-handle warning after a successful exit; no test failed.
+- Android physical rendering: NOT VERIFIED; iOS physical rendering: NOT VERIFIED. No native build, deployment or installation occurred.
+
 ## Deferred functional issue register
 
-Functional defects discovered while changing presentation must be recorded here or in a subsequent issue register, not corrected incidentally. Initial deferred domains: health and nutrition sync latency, runtime cache propagation, food-search contract failures, score methodology/coverage, medication engine behaviour, report extraction/persistence, Mind trigger frequency, OTP/session logic, Consultant propagation and native ingestion.
+Functional defects discovered while changing presentation must be recorded here or in a subsequent issue register, not corrected incidentally. The dedicated register is [PHASE1_DEFERRED_FUNCTIONAL_ISSUES_2026-12-05.md](PHASE1_DEFERRED_FUNCTIONAL_ISSUES_2026-12-05.md). No deferred functional issue was changed in this phase.
 
 ## Acceptance evidence vocabulary
 
