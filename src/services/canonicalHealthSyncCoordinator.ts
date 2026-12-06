@@ -292,6 +292,31 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     setPresentationObservations((current) => mergeHealthPresentationObservations(current, local));
   }, [status?.fiteatsyClientId]);
 
+  const applyStarOrbSnapshot = useCallback((nextCandidate: CandidateStarOrbValidation) => {
+    const incoming = candidateResponseToHomeSnapshot(nextCandidate);
+    setCandidateIntelligence((current) => reconcileCandidateHomeSnapshot(current, incoming));
+    setCanonicalIntelligence((current) => {
+      const merged = mergeCandidateIntoCanonicalSnapshot(current, incoming);
+      if (merged && localScope) void persistLocalCanonicalHealthSnapshot(localScope, merged);
+      return merged;
+    });
+  }, [localScope]);
+
+  const refreshStarOrbSnapshot = useCallback(async () => {
+    const generation = ++remoteRefreshGeneration.current;
+    try {
+      const nextCandidate = await getProductionStarOrb();
+      if (!mounted.current || generation !== remoteRefreshGeneration.current) return;
+      applyStarOrbSnapshot(nextCandidate);
+    } catch (reason) {
+      console.warn('[HomeHealthRefresh] request failed; preserving last valid endpoint state', {
+        endpoint: 'starOrb',
+        ...homeRefreshFailureDetails(reason),
+        starOrbSucceeded: false
+      });
+    }
+  }, [applyStarOrbSnapshot]);
+
   const refreshRemoteSnapshot = useCallback(async () => {
     const generation = ++remoteRefreshGeneration.current;
     const appliesToCurrentGeneration = () => mounted.current && generation === remoteRefreshGeneration.current;
@@ -323,24 +348,14 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         setCanonicalIntelligence((current) => preferCanonicalHealthSnapshot(current, snapshot));
         if (localScope) await persistLocalCanonicalHealthSnapshot(localScope, snapshot);
       },
-      starOrb: (nextCandidate) => {
-        if (appliesToCurrentGeneration()) {
-          const incoming = candidateResponseToHomeSnapshot(nextCandidate);
-          setCandidateIntelligence((current) => reconcileCandidateHomeSnapshot(current, incoming));
-          setCanonicalIntelligence((current) => {
-            const merged = mergeCandidateIntoCanonicalSnapshot(current, incoming);
-            if (merged && localScope) void persistLocalCanonicalHealthSnapshot(localScope, merged);
-            return merged;
-          });
-        }
-      }
+      starOrb: (nextCandidate) => { if (appliesToCurrentGeneration()) applyStarOrbSnapshot(nextCandidate); }
     });
     if (!appliesToCurrentGeneration()) return;
     const statusFailed = results.some((result) => result.endpoint === 'syncStatus' && result.status === 'rejected');
     if (statusFailed) setProviderState((current) => current === 'CONNECTED'
       ? current
       : locallyAvailable ? 'AVAILABLE' : 'UNAVAILABLE');
-  }, [adapter, localScope]);
+  }, [adapter, applyStarOrbSnapshot]);
 
   const syncLocalMetrics = useCallback(async (options: { forceSourceBackfill?: boolean; liveOnly?: boolean } = {}) => {
     if (!authSession || !localScope) return;
@@ -654,6 +669,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     candidateIntelligence,
     localHydrated,
     pendingUploadCount,
+    refreshStarOrbSnapshot,
     syncLocalMetrics,
     requestAccess,
     markPermissionReviewStarted

@@ -24,6 +24,7 @@ import {
 } from '../../services/nutritionExperienceService';
 import { nutritionDate, subscribeToNutritionDay } from '../../utils/nutritionDate';
 import { classifyNutritionLoadError, nutritionLoadCopy, NutritionLoadState } from '../../services/nutritionLoadState';
+import { useCanonicalHealthSyncCoordinator } from '../../services/canonicalHealthSyncCoordinator';
 
 const C = { bg: '#07070B', card: '#111117', raised: '#181820', line: '#272733', text: '#F3F2FA', muted: '#898899', blue: '#43C4FA', green: '#4BE38A', yellow: '#FFC229', purple: '#A985FF' };
 const fmt = (value: number | null) => value == null ? '—' : Math.round(value).toLocaleString('en-IN');
@@ -52,6 +53,7 @@ type PendingRecommendationEvent = {
 
 export const NutritionExperienceScreen = () => {
   const { authSession } = useAppContext();
+  const { refreshStarOrbSnapshot } = useCanonicalHealthSyncCoordinator();
   const [data, setData] = React.useState<NutritionExperience | null>(null);
   const [pattern, setPattern] = React.useState<Awaited<ReturnType<typeof getNutritionPattern>> | null>(null);
   const [tab, setTab] = React.useState<'today' | 'pattern'>('today');
@@ -167,6 +169,7 @@ export const NutritionExperienceScreen = () => {
         fibreGrams: pendingRecommendation.item.fibreGrams,
         consumedAtISO: new Date().toISOString(),
       }));
+      void refreshStarOrbSnapshot();
       setPendingRecommendation(null);
       setRecommendationMode(null);
       setRecommendations(null);
@@ -180,7 +183,7 @@ export const NutritionExperienceScreen = () => {
   const updateMeal = async (meal: NutritionMeal, state: 'PENDING' | 'CONSUMED_APPROVED' | 'SKIPPED', option?: NutritionMeal['options'][number]) => {
     if (!data) return;
     setBusy(true);
-    try { setData(await logNutritionEvent({ planId: data.plan.id, versionId: data.version.id, mealKey: meal.key, state, optionId: option?.id ?? null, mealName: option?.meal ?? null, calories: option?.approxKcal ?? null, proteinGrams: option?.proteinGrams ?? null, carbsGrams: option?.carbsGrams ?? null, fatGrams: option?.fatGrams ?? null, fibreGrams: option?.fibreGrams ?? null })); setSelected(null); }
+    try { setData(await logNutritionEvent({ planId: data.plan.id, versionId: data.version.id, mealKey: meal.key, state, optionId: option?.id ?? null, mealName: option?.meal ?? null, calories: option?.approxKcal ?? null, proteinGrams: option?.proteinGrams ?? null, carbsGrams: option?.carbsGrams ?? null, fatGrams: option?.fatGrams ?? null, fibreGrams: option?.fibreGrams ?? null })); void refreshStarOrbSnapshot(); setSelected(null); }
     catch (e) { setError(e instanceof Error ? e.message : 'Unable to update this meal.'); }
     finally { setBusy(false); }
   };
@@ -204,7 +207,7 @@ export const NutritionExperienceScreen = () => {
       return;
     }
     setBusy(true); setWaterError(null);
-    try { setData(await logWater({ planId: data.plan.id, versionId: data.version.id, waterMl })); setShowWater(false); setCustomWaterMl(''); }
+    try { setData(await logWater({ planId: data.plan.id, versionId: data.version.id, waterMl })); void refreshStarOrbSnapshot(); setShowWater(false); setCustomWaterMl(''); }
     catch { setWaterError('Unable to add water. Please try again.'); }
     finally { setBusy(false); }
   };

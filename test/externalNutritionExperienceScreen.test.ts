@@ -31,6 +31,10 @@ jest.mock('../src/services/nutritionLoadState', () => ({
 const mockGetNutritionExperience = jest.fn();
 const mockLogNutritionEvent = jest.fn();
 const mockLogWater = jest.fn();
+const mockRefreshStarOrbSnapshot = jest.fn();
+jest.mock('../src/services/canonicalHealthSyncCoordinator', () => ({
+  useCanonicalHealthSyncCoordinator: () => ({ refreshStarOrbSnapshot: mockRefreshStarOrbSnapshot }),
+}));
 jest.mock('../src/services/nutritionExperienceService', () => ({
   getNutritionExperience: (...args: unknown[]) => mockGetNutritionExperience(...args),
   getNutritionPattern: jest.fn(), getCravingSuggestions: jest.fn(), getEatingOutSuggestions: jest.fn(),
@@ -70,6 +74,7 @@ test('mobile Nutrition renders exact consultant-published meals read-only', asyn
 }, 15_000);
 
 test('canonical consultant plan enables persisted meal and hydration tracking', async () => {
+  mockRefreshStarOrbSnapshot.mockClear();
   const experience = {
     delivery: { source: 'EXTERNAL_CONSULTANT', readOnly: false, publicationId: 'publication-7' },
     plan: { id: 'canonical-plan-1', templateVersion: 'EXTERNAL_DIET_PLAN_V1', planStatus: 'PUBLISHED', publishedAtISO: '2026-11-07T10:00:00Z' },
@@ -122,6 +127,7 @@ test('canonical consultant plan enables persisted meal and hydration tracking', 
   await waitFor(() => expect(mockLogNutritionEvent).toHaveBeenCalledWith(expect.objectContaining({
     planId: 'canonical-plan-1', versionId: 'canonical-version-7', mealKey: 'breakfast', optionId: 'breakfast-2', state: 'PENDING',
   })));
+  await waitFor(() => expect(mockRefreshStarOrbSnapshot).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.queryByText('Confirm')).toBeNull());
   mockLogNutritionEvent.mockClear();
 
@@ -129,7 +135,19 @@ test('canonical consultant plan enables persisted meal and hydration tracking', 
   await waitFor(() => expect(mockLogNutritionEvent).toHaveBeenCalledWith(expect.objectContaining({
     planId: 'canonical-plan-1', versionId: 'canonical-version-7', mealKey: 'breakfast', optionId: 'breakfast-1', state: 'CONSUMED_APPROVED',
   })));
+  await waitFor(() => expect(mockRefreshStarOrbSnapshot).toHaveBeenCalledTimes(2));
 
   expect(screen.getByText('+ Add water')).toBeTruthy();
   expect(mockLogWater).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('+ Add water'));
+  fireEvent.press(screen.getAllByText('Add water').at(-1)!);
+  await waitFor(() => expect(mockLogWater).toHaveBeenCalledWith(expect.objectContaining({
+    planId: 'canonical-plan-1', versionId: 'canonical-version-7', waterMl: 250,
+  })));
+  await waitFor(() => expect(mockRefreshStarOrbSnapshot).toHaveBeenCalledTimes(3));
+
+  mockLogNutritionEvent.mockRejectedValueOnce(new Error('network failed'));
+  fireEvent.press(screen.getByText('Log meal'));
+  await waitFor(() => expect(mockLogNutritionEvent).toHaveBeenCalledTimes(2));
+  expect(mockRefreshStarOrbSnapshot).toHaveBeenCalledTimes(3);
 }, 15_000);
