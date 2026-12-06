@@ -33,7 +33,7 @@ const shiftDay = (day: string, offset: number) => {
   return value.toISOString().slice(0, 10);
 };
 
-const currentHealthDay = () => new Date().toISOString().slice(0, 10);
+const currentHealthDay = (referenceTime = new Date()) => referenceTime.toISOString().slice(0, 10);
 
 const nextFixturePrefix = () => `def005-diagnostic-${++fixtureSequence}`;
 
@@ -53,7 +53,8 @@ const createOwner = async () => {
 const representativeObservations = (
   healthDay: string,
   prefix: string,
-  days: number
+  days: number,
+  referenceTime?: Date
 ): { observations: HealthObservationInput[]; stepsForHealthDay: number } => {
   const observations: HealthObservationInput[] = [];
   let stepsForHealthDay = 0;
@@ -61,7 +62,7 @@ const representativeObservations = (
     const day = shiftDay(healthDay, -offset);
     const steps = 6_000 + (days - offset) * 100;
     if (offset === 0) stepsForHealthDay = steps;
-    const time = `${day}T12:00:00.000Z`;
+    const time = offset === 0 && referenceTime ? referenceTime.toISOString() : `${day}T12:00:00.000Z`;
     const dayPrefix = `${prefix}-${day}`;
     observations.push(
       { metricType: 'steps', value: steps, unit: 'count', measuredAtISO: time, sourceProvider: 'def005_diagnostic', sourceRecordId: `${dayPrefix}-steps`, syncKey: `${dayPrefix}-steps` },
@@ -74,8 +75,8 @@ const representativeObservations = (
   return { observations, stepsForHealthDay };
 };
 
-const seedRepresentativeObservations = async (owner: ClientOwnershipContext, healthDay: string, days = 7) => {
-  const fixture = representativeObservations(healthDay, nextFixturePrefix(), days);
+const seedRepresentativeObservations = async (owner: ClientOwnershipContext, healthDay: string, days = 7, referenceTime?: Date) => {
+  const fixture = representativeObservations(healthDay, nextFixturePrefix(), days, referenceTime);
   const result = await ingestHealthObservations(owner, fixture.observations);
   assert.equal(result.accepted.length, fixture.observations.length);
   assert.deepEqual(result.rejected, []);
@@ -114,8 +115,9 @@ test('DEF-005 A: recalculation succeeds for an authenticated client with represe
 
 test('DEF-005 B: recalculation persists a valid aggregate assertion after canonical computation', async (t) => {
   const { session, owner } = await createOwner();
-  const healthDay = currentHealthDay();
-  const fixture = await seedRepresentativeObservations(owner, healthDay);
+  const referenceTime = new Date(Date.now() - 60_000);
+  const healthDay = currentHealthDay(referenceTime);
+  const fixture = await seedRepresentativeObservations(owner, healthDay, 7, referenceTime);
 
   const result = await recalculate(session.token, {
     healthDay,
@@ -129,7 +131,7 @@ test('DEF-005 B: recalculation persists a valid aggregate assertion after canoni
       lineageHash: 'def005-valid-aggregate-assertion',
       aggregateSource: 'CANONICAL_RAW_RECOMPUTATION',
       rawLineageAvailable: true,
-      calculatedAtISO: new Date().toISOString()
+      calculatedAtISO: referenceTime.toISOString()
     }]
   });
 
@@ -143,6 +145,7 @@ test('DEF-005 B: recalculation persists a valid aggregate assertion after canoni
   assert.equal(result.response.status, 200, JSON.stringify(result.body));
   assert.equal(result.body.parity.length, 1);
   assert.equal(result.body.parity[0].status, 'MATCH');
+  assert.equal(result.body.parity[0].backendValue, 6_700);
 });
 
 test('DEF-005 C: repeated recalculation of the same client and health day remains observable through the actual route', async (t) => {
@@ -198,16 +201,21 @@ class Def005QueueEnqueueFailure extends Error {
   override name = 'Def005QueueEnqueueFailure';
 }
 
-test('DEF-005 E: a queue-enqueue failure masks the original route-calculation failure', async (t) => {
+const controlledRecalculationFailure = async (t: test.TestContext, queueFails: boolean) => {
   const { session } = await createOwner();
   const healthDay = currentHealthDay();
   const database = getPool();
   const originalQuery = database.query.bind(database) as (...args: unknown[]) => Promise<unknown>;
   const healthErrors: Array<{ errorCode?: unknown }> = [];
+  const queueErrors: Array<{ errorCode?: unknown }> = [];
+  let queueAttempts = 0;
 
   t.mock.method(console, 'error', ((event: unknown, detail: unknown) => {
     if (event === 'HEALTH_API_FAILURE' && detail && typeof detail === 'object') {
       healthErrors.push(detail as { errorCode?: unknown });
+    }
+    if (event === 'HEALTH_RECALCULATION_ENQUEUE_FAILURE' && detail && typeof detail === 'object') {
+      queueErrors.push(detail as { errorCode?: unknown });
     }
   }) as unknown as typeof console.error);
   t.mock.method(database, 'query', (async (...args: unknown[]) => {
@@ -218,6 +226,8 @@ test('DEF-005 E: a queue-enqueue failure masks the original route-calculation fa
         : '';
     if (/from\s+health_observations/i.test(statement)) throw new Def005CalculationFailure('DEF005_CALCULATION_SENTINEL');
     if (/insert\s+into\s+health_intelligence_recalculation_queue/i.test(statement)) {
+      queueAttempts += 1;
+      if (!queueFails) return originalQuery(...args);
       throw new Def005QueueEnqueueFailure('DEF005_QUEUE_ENQUEUE_SENTINEL');
     }
     return originalQuery(...args);
@@ -225,16 +235,48 @@ test('DEF-005 E: a queue-enqueue failure masks the original route-calculation fa
 
   const result = await recalculate(session.token, { healthDay, timezone: 'UTC' });
 
-  diagnostic(t, 'E', {
+  return { healthDay, healthErrors, queueAttempts, queueErrors, result };
+};
+
+test('DEF-005 E1: a calculation failure reaches the existing error middleware when queue enqueue succeeds', async (t) => {
+  const { healthDay, healthErrors, queueAttempts, queueErrors, result } = await controlledRecalculationFailure(t, false);
+
+  diagnostic(t, 'E1', {
     httpStatus: result.response.status,
     totalDurationMs: result.durationMs,
     originalCalculationFailure: 'Def005CalculationFailure',
-    queueEnqueueFailure: 'Def005QueueEnqueueFailure',
     observedRouteErrorCode: healthErrors.at(-1)?.errorCode ?? null,
+    queueAttempts,
+    queueFailureErrorCode: queueErrors.at(-1)?.errorCode ?? null,
     postgresErrorCode: 'UNAVAILABLE_CONTROLLED_NON_POSTGRES_FAILURE',
     stageDurations: 'UNAVAILABLE_WITHOUT_APPLICATION_INSTRUMENTATION'
   });
   assert.equal(result.response.status, 500, JSON.stringify(result.body));
   assert.equal(result.body.error, 'HEALTH_OPERATION_FAILED');
-  assert.equal(healthErrors.at(-1)?.errorCode, 'Def005QueueEnqueueFailure');
+  assert.equal(healthErrors.at(-1)?.errorCode, 'Def005CalculationFailure');
+  assert.equal(queueAttempts, 1);
+  assert.equal(queueErrors.length, 0);
+  assert.ok(result.durationMs < 15_000, `route must complete before the test request timeout; received ${result.durationMs}ms for ${healthDay}`);
+});
+
+test('DEF-005 E2: a queue-enqueue failure does not replace the original calculation failure', async (t) => {
+  const { healthDay, healthErrors, queueAttempts, queueErrors, result } = await controlledRecalculationFailure(t, true);
+
+  diagnostic(t, 'E2', {
+    httpStatus: result.response.status,
+    totalDurationMs: result.durationMs,
+    originalCalculationFailure: 'Def005CalculationFailure',
+    queueEnqueueFailure: 'Def005QueueEnqueueFailure',
+    observedRouteErrorCode: healthErrors.at(-1)?.errorCode ?? null,
+    queueAttempts,
+    queueFailureErrorCode: queueErrors.at(-1)?.errorCode ?? null,
+    postgresErrorCode: 'UNAVAILABLE_CONTROLLED_NON_POSTGRES_FAILURE',
+    stageDurations: 'UNAVAILABLE_WITHOUT_APPLICATION_INSTRUMENTATION'
+  });
+  assert.equal(result.response.status, 500, JSON.stringify(result.body));
+  assert.equal(result.body.error, 'HEALTH_OPERATION_FAILED');
+  assert.equal(healthErrors.at(-1)?.errorCode, 'Def005CalculationFailure');
+  assert.equal(queueAttempts, 1);
+  assert.equal(queueErrors.at(-1)?.errorCode, 'Def005QueueEnqueueFailure');
+  assert.ok(result.durationMs < 15_000, `route must complete before the test request timeout; received ${result.durationMs}ms for ${healthDay}`);
 });
