@@ -13,7 +13,7 @@ const MEALS = [
 ] as const;
 
 type PublishedOption = {
-  id?: unknown; mealHead?: unknown; title?: unknown; serving?: unknown;
+  id?: unknown; mealHead?: unknown; title?: unknown; clientTitle?: unknown; serving?: unknown;
   nutrition?: Record<string, unknown>; calculationStatus?: unknown;
   components?: unknown;
 };
@@ -56,7 +56,11 @@ export const externalPlanToNutritionExperience = (publication: ExternalDietPlan,
         millilitres: finite(component.millilitres),
       })) : undefined;
       return {
-        id: text(option.id), slot: slot + 1, meal: text(option.title) || 'Food name unavailable',
+        id: text(option.id), slot: slot + 1,
+        meal:
+          (text(option.title).trim() ? text(option.title) : '') ||
+          (text(option.clientTitle).trim() ? text(option.clientTitle) : '') ||
+          'Food name unavailable',
         portion: text(option.serving) || 'Not reported', approxKcal: finite(nutrition.kcal),
         proteinGrams: finite(nutrition.protein), carbsGrams: finite(nutrition.carbohydrate),
         fatGrams: finite(nutrition.fat), fibreGrams: finite(nutrition.fibre),
