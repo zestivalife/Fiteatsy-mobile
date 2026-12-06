@@ -250,6 +250,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const awaitingPermissionReturn = useRef(false);
   const foregroundRefreshAt = useRef(0);
   const remoteRefreshGeneration = useRef(0);
+  const starOrbRefreshGeneration = useRef(0);
   const hydratedSnapshotScope = useRef<string | null>(null);
   const syncGeneration = useRef(0);
   const automaticallySyncedScope = useRef<string|null>(null);
@@ -303,10 +304,10 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   }, [localScope]);
 
   const refreshStarOrbSnapshot = useCallback(async () => {
-    const generation = ++remoteRefreshGeneration.current;
+    const generation = ++starOrbRefreshGeneration.current;
     try {
       const nextCandidate = await getProductionStarOrb();
-      if (!mounted.current || generation !== remoteRefreshGeneration.current) return;
+      if (!mounted.current || generation !== starOrbRefreshGeneration.current) return;
       applyStarOrbSnapshot(nextCandidate);
     } catch (reason) {
       console.warn('[HomeHealthRefresh] request failed; preserving last valid endpoint state', {
@@ -319,6 +320,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
 
   const refreshRemoteSnapshot = useCallback(async () => {
     const generation = ++remoteRefreshGeneration.current;
+    const starOrbGeneration = ++starOrbRefreshGeneration.current;
     const appliesToCurrentGeneration = () => mounted.current && generation === remoteRefreshGeneration.current;
     const locallyAvailable = await adapter.isAvailable().catch(() => false);
     const results = await refreshHomeHealthResponses({
@@ -348,7 +350,11 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         setCanonicalIntelligence((current) => preferCanonicalHealthSnapshot(current, snapshot));
         if (localScope) await persistLocalCanonicalHealthSnapshot(localScope, snapshot);
       },
-      starOrb: (nextCandidate) => { if (appliesToCurrentGeneration()) applyStarOrbSnapshot(nextCandidate); }
+      starOrb: (nextCandidate) => {
+        if (appliesToCurrentGeneration() && starOrbGeneration === starOrbRefreshGeneration.current) {
+          applyStarOrbSnapshot(nextCandidate);
+        }
+      }
     });
     if (!appliesToCurrentGeneration()) return;
     const statusFailed = results.some((result) => result.endpoint === 'syncStatus' && result.status === 'rejected');
@@ -547,6 +553,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
 
   useEffect(() => {
     remoteRefreshGeneration.current += 1;
+    starOrbRefreshGeneration.current += 1;
     const preserveSameAccount = shouldPreserveAccountScopedSnapshot(hydratedSnapshotScope.current, localScope);
     hydratedSnapshotScope.current = localScope;
     connectionIdOverride.current = null;

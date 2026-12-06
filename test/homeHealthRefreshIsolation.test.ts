@@ -6,6 +6,10 @@ jest.mock('../src/services/apiClient',()=>({
   apiFetch:jest.fn(),apiBaseUrl:'https://example.test'
 }));
 jest.mock('@react-native-async-storage/async-storage',()=>({getItem:jest.fn(),setItem:jest.fn(),removeItem:jest.fn(),multiGet:jest.fn(),multiSet:jest.fn()}));
+jest.mock('expo-secure-store',()=>({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY:'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+  getItemAsync:jest.fn(),setItemAsync:jest.fn(),deleteItemAsync:jest.fn()
+}),{virtual:true});
 jest.mock('@react-native-community/netinfo',()=>({addEventListener:jest.fn(()=>()=>{}),fetch:jest.fn()}));
 jest.mock('expo-background-task',()=>({registerTaskAsync:jest.fn(),unregisterTaskAsync:jest.fn(),BackgroundTaskResult:{Success:'Success',Failed:'Failed'}}),{virtual:true});
 jest.mock('expo-task-manager',()=>({defineTask:jest.fn(),isTaskDefined:jest.fn(()=>false),isTaskRegisteredAsync:jest.fn()}),{virtual:true});
@@ -81,10 +85,40 @@ test('concurrent Home refreshes apply callbacks only from the latest generation'
   expect(source).toContain('if (!appliesToCurrentGeneration()) return;');
 });
 
+test('a nutrition Star Orb refresh cannot invalidate pending full health refresh responses',()=>{
+  const source=require('fs').readFileSync(require('path').join(process.cwd(),'src/services/canonicalHealthSyncCoordinator.ts'),'utf8');
+  const starOrbRefresh=source.slice(source.indexOf('const refreshStarOrbSnapshot'),source.indexOf('const refreshRemoteSnapshot'));
+  const fullHealthRefresh=source.slice(source.indexOf('const refreshRemoteSnapshot'),source.indexOf('const syncLocalMetrics'));
+  expect(starOrbRefresh).toContain('const generation = ++starOrbRefreshGeneration.current;');
+  expect(starOrbRefresh).toContain('generation !== starOrbRefreshGeneration.current');
+  expect(starOrbRefresh).not.toContain('remoteRefreshGeneration.current');
+  expect(fullHealthRefresh).toContain('const generation = ++remoteRefreshGeneration.current;');
+});
+
+test('older full and nutrition Star Orb responses cannot overwrite the newer request',()=>{
+  const source=require('fs').readFileSync(require('path').join(process.cwd(),'src/services/canonicalHealthSyncCoordinator.ts'),'utf8');
+  const starOrbRefresh=source.slice(source.indexOf('const refreshStarOrbSnapshot'),source.indexOf('const refreshRemoteSnapshot'));
+  const fullHealthRefresh=source.slice(source.indexOf('const refreshRemoteSnapshot'),source.indexOf('const syncLocalMetrics'));
+  expect(starOrbRefresh).toContain('generation !== starOrbRefreshGeneration.current');
+  expect(fullHealthRefresh).toContain('const starOrbGeneration = ++starOrbRefreshGeneration.current;');
+  expect(fullHealthRefresh).toContain('starOrbGeneration === starOrbRefreshGeneration.current');
+});
+
 test('account hydration restarts the authoritative refresh after invalidating the prior generation',()=>{
   const source=require('fs').readFileSync(require('path').join(process.cwd(),'src/services/canonicalHealthSyncCoordinator.ts'),'utf8');
   const accountTransition=source.slice(source.indexOf('remoteRefreshGeneration.current += 1;'),source.indexOf('if (!localHydrated || !localScope) return;'));
   expect(accountTransition).toContain('setLocalHydrated(true);');
   expect(accountTransition.match(/void refreshRemoteSnapshot\(\);/g)).toHaveLength(2);
   expect(accountTransition.indexOf('remoteRefreshGeneration.current += 1;')).toBeLessThan(accountTransition.indexOf('void refreshRemoteSnapshot();'));
+});
+
+test('account change, logout, and unmount prevent obsolete Star Orb publication',()=>{
+  const source=require('fs').readFileSync(require('path').join(process.cwd(),'src/services/canonicalHealthSyncCoordinator.ts'),'utf8');
+  const accountTransition=source.slice(source.indexOf('remoteRefreshGeneration.current += 1;'),source.indexOf('if (!localHydrated || !localScope) return;'));
+  const starOrbRefresh=source.slice(source.indexOf('const refreshStarOrbSnapshot'),source.indexOf('const refreshRemoteSnapshot'));
+  expect(accountTransition.indexOf('starOrbRefreshGeneration.current += 1;')).toBeLessThan(accountTransition.indexOf('void refreshRemoteSnapshot();'));
+  expect(accountTransition).toContain('if (!bootstrapped || !localScope) return;');
+  expect(starOrbRefresh).toContain('if (!mounted.current || generation !== starOrbRefreshGeneration.current) return;');
+  expect(starOrbRefresh).toContain("console.warn('[HomeHealthRefresh] request failed; preserving last valid endpoint state'");
+  expect(starOrbRefresh).not.toContain('setCandidateIntelligence');
 });
