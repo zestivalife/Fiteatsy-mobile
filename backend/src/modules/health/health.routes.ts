@@ -313,7 +313,7 @@ const aggregateAssertionSchema=z.object({healthDay:z.string().regex(/^\d{4}-\d{2
   value:z.number().finite(),unit:z.string().min(1).max(40),aggregateVersion:z.literal('HEALTH_AGGREGATION_V2'),
   lineageHash:z.string().min(1).max(100),aggregateSource:z.enum(['HEALTHKIT_STATISTICS','CANONICAL_RAW_RECOMPUTATION']),
   rawLineageAvailable:z.boolean(),calculatedAtISO:z.string().datetime()});
-healthRouter.post('/intelligence:recalculate', async (req,res)=>{
+healthRouter.post('/intelligence:recalculate', async (req,res,next)=>{
   const account=getAuthenticatedAccount(req);const owner=currentOwner(account);
   const parsed=z.object({healthDay:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),timezone:z.string().min(1).max(100).optional(),aggregateAssertions:z.array(aggregateAssertionSchema).max(500).optional()}).safeParse(req.body??{});
   if(!parsed.success)return res.status(400).json({error:'INVALID_HEALTH_RECALCULATION',details:parsed.error.flatten()});
@@ -323,7 +323,11 @@ healthRouter.post('/intelligence:recalculate', async (req,res)=>{
     const starOrb=await recalculateAndPersistStarOrb(owner,healthDay,{tenantId:account.client.tenantId,timezone:parsed.data.timezone??'UTC'});
     return res.status(200).json({recalculated:true,calculationVersion:'HEALTH_INTELLIGENCE_V1',scoreCount:scores.length,
       aggregateVersion:'HEALTH_AGGREGATION_V2',historyDaysRecalculated:scoreWindow.length,starOrbDaysPersisted:starOrb.days.length,parity,mismatchCount:parity.filter(item=>item.status==='MISMATCH').length});
-  }catch(error){await enqueueHealthRecalculation(owner,healthDay,error instanceof Error?error.message.slice(0,100):'UNKNOWN');throw error;}
+  }catch(originalError){
+    try{await enqueueHealthRecalculation(owner,healthDay,originalError instanceof Error?originalError.message.slice(0,100):'UNKNOWN');}
+    catch(queueError){console.error('HEALTH_RECALCULATION_ENQUEUE_FAILURE',{errorCode:queueError instanceof Error?queueError.name.slice(0,80):'UNKNOWN'});}
+    return next(originalError);
+  }
 });
 
 healthRouter.get('/sync/status', async (req, res) => {
