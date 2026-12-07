@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useReducer, useRef } from 'react';
 import { Text, TextInput } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
@@ -18,17 +18,55 @@ import { getThemeColors } from './src/design/tokens';
 import './src/services/wearableBackgroundSync';
 import { CanonicalHealthSyncProvider } from './src/services/canonicalHealthSyncCoordinator';
 
-let hasConfiguredGlobalFont = false;
+type TypographyDefaultProps = { style?: unknown };
 
-const Root = () => {
+let hasCapturedTypographyDefaults = false;
+let originalTextDefaultStyle: unknown;
+let originalTextInputDefaultStyle: unknown;
+let appliedTextColor: string | null = null;
+
+const configureGlobalTypography = (textColor: string) => {
+  const GlobalText = Text as typeof Text & { defaultProps?: TypographyDefaultProps };
+  const GlobalTextInput = TextInput as typeof TextInput & { defaultProps?: TypographyDefaultProps };
+
+  if (!hasCapturedTypographyDefaults) {
+    originalTextDefaultStyle = GlobalText.defaultProps?.style;
+    originalTextInputDefaultStyle = GlobalTextInput.defaultProps?.style;
+    hasCapturedTypographyDefaults = true;
+  }
+
+  if (appliedTextColor === textColor) return false;
+
+  GlobalText.defaultProps = {
+    ...GlobalText.defaultProps,
+    style: [originalTextDefaultStyle, { fontFamily: latoFontFamilies.regular, color: textColor }]
+  };
+  GlobalTextInput.defaultProps = {
+    ...GlobalTextInput.defaultProps,
+    style: [originalTextInputDefaultStyle, { fontFamily: latoFontFamilies.regular }]
+  };
+  appliedTextColor = textColor;
+  return true;
+};
+
+const Root = ({ fontsLoaded, fontError }: { fontsLoaded: boolean; fontError: Error | null }) => {
   const { themeMode } = useAppContext();
   const palette = getThemeColors(themeMode);
+  const [, requestTypographyRender] = useReducer((generation: number) => generation + 1, 0);
+  const reportedFontError = useRef<Error | null>(null);
 
   useEffect(() => {
-    const GlobalText = Text as typeof Text & { defaultProps?: { style?: unknown } };
-    GlobalText.defaultProps = GlobalText.defaultProps ?? {};
-    GlobalText.defaultProps.style = [{ fontFamily: latoFontFamilies.regular, color: palette.textPrimary }, GlobalText.defaultProps.style];
-  }, [palette.textPrimary]);
+    if (fontError) {
+      if (reportedFontError.current !== fontError) {
+        console.warn('[Typography] Lato font registration failed; continuing with the existing system-compatible text rendering.', fontError.message);
+        reportedFontError.current = fontError;
+      }
+      return;
+    }
+
+    if (!fontsLoaded) return;
+    if (configureGlobalTypography(palette.textPrimary)) requestTypographyRender();
+  }, [fontError, fontsLoaded, palette.textPrimary]);
 
   return (
     <>
@@ -39,7 +77,7 @@ const Root = () => {
 };
 
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Exo_400Regular,
     Exo_500Medium,
     Exo_600SemiBold,
@@ -49,25 +87,11 @@ export default function App() {
     ...MaterialCommunityIcons.font
   });
 
-  // The branded video splash must mount immediately on a cold launch. Font
-  // loading is allowed to finish behind it instead of extending the native
-  // black bridge with an otherwise blank React tree.
-  if (fontsLoaded && !hasConfiguredGlobalFont) {
-    const GlobalText = Text as typeof Text & { defaultProps?: { style?: unknown } };
-    GlobalText.defaultProps = GlobalText.defaultProps ?? {};
-    GlobalText.defaultProps.style = [{ fontFamily: latoFontFamilies.regular }, GlobalText.defaultProps.style];
-
-    const GlobalTextInput = TextInput as typeof TextInput & { defaultProps?: { style?: unknown } };
-    GlobalTextInput.defaultProps = GlobalTextInput.defaultProps ?? {};
-    GlobalTextInput.defaultProps.style = [{ fontFamily: latoFontFamilies.regular }, GlobalTextInput.defaultProps.style];
-    hasConfiguredGlobalFont = true;
-  }
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AppProvider>
         <CanonicalHealthSyncProvider>
-          <Root />
+          <Root fontsLoaded={fontsLoaded} fontError={fontError} />
         </CanonicalHealthSyncProvider>
       </AppProvider>
     </GestureHandlerRootView>

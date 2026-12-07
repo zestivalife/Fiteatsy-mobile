@@ -1,6 +1,34 @@
 import fs from 'fs';
 import path from 'path';
-import { typography } from '../src/design/tokens';
+import React from 'react';
+import { getThemeColors, typography } from '../src/design/tokens';
+
+let mockFontState: [boolean, Error | null] = [false, null];
+let mockThemeMode: 'light' | 'dark' = 'dark';
+const mockText = () => null;
+const mockTextInput = () => null;
+
+jest.mock('expo-font', () => ({ useFonts: () => mockFontState }));
+jest.mock('react-native', () => ({ Text: mockText, TextInput: mockTextInput }));
+jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: ({ children }: { children: React.ReactNode }) => children }));
+jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
+jest.mock('@expo/vector-icons/Ionicons', () => ({ __esModule: true, default: { font: {} } }));
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => ({ __esModule: true, default: { font: {} } }));
+jest.mock('@expo-google-fonts/exo', () => ({
+  Exo_400Regular: 1,
+  Exo_500Medium: 2,
+  Exo_600SemiBold: 3,
+  Exo_700Bold: 4
+}));
+jest.mock('../src/navigation/AppNavigation', () => ({ AppNavigation: () => null }));
+jest.mock('../src/state/AppContext', () => ({
+  AppProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAppContext: () => ({ themeMode: mockThemeMode })
+}));
+jest.mock('../src/services/canonicalHealthSyncCoordinator', () => ({
+  CanonicalHealthSyncProvider: ({ children }: { children: React.ReactNode }) => children
+}));
+jest.mock('../src/services/wearableBackgroundSync', () => ({}));
 
 const sourceRoot = path.resolve(__dirname, '../src');
 const protectedExoVisuals = new Set([
@@ -16,6 +44,86 @@ const runtimeSourceFiles = (directory: string): string[] => fs.readdirSync(direc
 });
 
 describe('Fiteatsy typography contract', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    mockFontState = [false, null];
+    mockThemeMode = 'dark';
+    (mockText as typeof mockText & { defaultProps?: unknown }).defaultProps = undefined;
+    (mockTextInput as typeof mockTextInput & { defaultProps?: unknown }).defaultProps = undefined;
+  });
+
+  it('coordinates global typography only after Lato registration, preserves explicit visual fonts, and fails open on a registration error', () => {
+    const app = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
+
+    expect(app).toContain('const [fontsLoaded, fontError] = useFonts({');
+    expect(app).toContain('if (!fontsLoaded) return;');
+    expect(app).toContain('if (fontError) {');
+    expect(app).toContain("console.warn('[Typography] Lato font registration failed");
+    expect(app).toContain('if (configureGlobalTypography(palette.textPrimary)) requestTypographyRender();');
+    expect(app).toContain('style: [originalTextDefaultStyle, { fontFamily: latoFontFamilies.regular, color: textColor }]');
+    expect(app).toContain('style: [originalTextInputDefaultStyle, { fontFamily: latoFontFamilies.regular }]');
+    expect(app).not.toContain('hasConfiguredGlobalFont');
+    expect(app).not.toContain('if (fontsLoaded &&');
+    expect(app).toContain('<Root fontsLoaded={fontsLoaded} fontError={fontError} />');
+  });
+
+  it('applies Lato defaults after a successful registration without remounting the provider tree or accumulating defaults', () => {
+    const ReactRuntime = require('react') as typeof React;
+    const TestRendererRuntime = require('react-test-renderer') as typeof import('react-test-renderer');
+    let App: React.ComponentType;
+    let renderer: import('react-test-renderer').ReactTestRenderer;
+
+    TestRendererRuntime.act(() => {
+      App = require('../App').default;
+      renderer = TestRendererRuntime.create(ReactRuntime.createElement(App));
+    });
+    expect((mockText as typeof mockText & { defaultProps?: unknown }).defaultProps).toBeUndefined();
+
+    mockFontState = [true, null];
+    TestRendererRuntime.act(() => renderer!.update(ReactRuntime.createElement(App!)));
+
+    expect((mockText as typeof mockText & { defaultProps?: { style?: unknown[] } }).defaultProps?.style).toHaveLength(2);
+    expect((mockTextInput as typeof mockTextInput & { defaultProps?: { style?: unknown[] } }).defaultProps?.style).toHaveLength(2);
+    expect((React.createElement(mockText, {}) as React.ReactElement<{ style?: unknown }>).props.style).toEqual([
+      undefined,
+      { fontFamily: 'Lato_400Regular', color: getThemeColors('dark').textPrimary }
+    ]);
+    expect((React.createElement(mockText, { style: { fontFamily: 'Exo_700Bold', fontSize: 24 } }) as React.ReactElement<{ style?: unknown }>).props.style).toEqual({ fontFamily: 'Exo_700Bold', fontSize: 24 });
+    expect((React.createElement(mockTextInput, { style: { fontFamily: 'Lato_700Bold', fontSize: 16 } }) as React.ReactElement<{ style?: unknown }>).props.style).toEqual({ fontFamily: 'Lato_700Bold', fontSize: 16 });
+
+    TestRendererRuntime.act(() => renderer!.update(ReactRuntime.createElement(App!)));
+    expect((mockText as typeof mockText & { defaultProps?: { style?: unknown[] } }).defaultProps?.style).toHaveLength(2);
+
+    mockThemeMode = 'light';
+    TestRendererRuntime.act(() => renderer!.update(ReactRuntime.createElement(App!)));
+    expect((React.createElement(mockText, {}) as React.ReactElement<{ style?: unknown }>).props.style).toEqual([
+      undefined,
+      { fontFamily: 'Lato_400Regular', color: getThemeColors('light').textPrimary }
+    ]);
+    expect((mockText as typeof mockText & { defaultProps?: { style?: unknown[] } }).defaultProps?.style).toHaveLength(2);
+  });
+
+  it('does not initialise Lato defaults when registration fails and records a safe diagnostic once', () => {
+    const ReactRuntime = require('react') as typeof React;
+    const TestRendererRuntime = require('react-test-renderer') as typeof import('react-test-renderer');
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockFontState = [false, new Error('registration failed')];
+
+    TestRendererRuntime.act(() => {
+      const App = require('../App').default;
+      TestRendererRuntime.create(ReactRuntime.createElement(App));
+    });
+
+    expect((mockText as typeof mockText & { defaultProps?: unknown }).defaultProps).toBeUndefined();
+    expect((mockTextInput as typeof mockTextInput & { defaultProps?: unknown }).defaultProps).toBeUndefined();
+    expect(warning).toHaveBeenCalledTimes(1);
+    expect(warning).toHaveBeenCalledWith(
+      '[Typography] Lato font registration failed; continuing with the existing system-compatible text rendering.',
+      'registration failed'
+    );
+    warning.mockRestore();
+  });
+
   it('uses Lato for every explicit app-text font family outside protected visualisations', () => {
     const violations = runtimeSourceFiles(sourceRoot).flatMap((file) => {
       if (protectedExoVisuals.has(file)) return [];
