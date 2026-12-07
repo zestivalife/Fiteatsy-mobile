@@ -1239,8 +1239,7 @@ export const TrackerScreen = () => {
   const [activeTab] = useState<TrackerTab>('health');
   const [activeHealthTab, setActiveHealthTab] = useState<HealthSubTab>('overview');
   const sectionHighlight = activeTab === 'wellness' ? '#60AF00' : '#60AF00';
-  const badgeHighlight = activeTab === 'wellness' ? '#60AF00' : '#60AF00';
-  const [rangeMode, setRangeMode] = useState<RangeMode>('7D');
+  const [rangeMode] = useState<RangeMode>('7D');
   const [selectedDay, setSelectedDay] = useState(todayWeekIndex);
   const [compareYesterday, setCompareYesterday] = useState(false);
   const [trackerInsightsLoading, setTrackerInsightsLoading] = useState(false);
@@ -1873,17 +1872,6 @@ export const TrackerScreen = () => {
 
   return (
     <Screen scroll contentStyle={styles.screenContent}>
-      <View style={[styles.topRow, styles.topRowRangeOnly]}>
-        <Pressable
-          style={[styles.rangeChip, !isLight && styles.rangeChipDark, rangeMode === '30D' && styles.rangeChipActive, rangeMode === '30D' && { backgroundColor: badgeHighlight, borderColor: badgeHighlight }]}
-          onPress={() => setRangeMode((mode) => (mode === '7D' ? '30D' : '7D'))}
-          accessibilityRole="button"
-          accessibilityLabel="Toggle range mode"
-        >
-          <Text style={[styles.rangeText, rangeMode === '30D' && styles.rangeTextActive]}>{rangeMode}</Text>
-        </Pressable>
-      </View>
-
       <>
         <CurvedHealthTabs activeTab={activeHealthTab} onChange={setActiveHealthTab} />
         {renderHealthTabContent()}
@@ -1897,15 +1885,6 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingHorizontal: 16,
     paddingBottom: 176
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: 8
-  },
-  topRowRangeOnly: {
-    justifyContent: 'flex-end'
   },
   tabSwitch: {
     flex: 1,
@@ -1938,35 +1917,6 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     color: colors.white
-  },
-  rangeChip: {
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.stroke,
-    backgroundColor: colors.cardRaised,
-    minWidth: 52,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  rangeChipActive: {
-    backgroundColor: colors.blue,
-    borderColor: colors.blue
-  },
-  rangeText: {
-    ...typography.caption,
-    fontSize: 12,
-    fontFamily: 'Lato_700Bold',
-    color: colors.textSecondary
-  },
-  rangeTextActive: {
-    color: colors.white
-  },
-  rangeChipDark: {
-    backgroundColor: colors.cardRaised,
-    borderColor: colors.strokeStrong
   },
   pssEntryCard: {
     minHeight: 92,

@@ -150,7 +150,6 @@ describe('Fiteatsy typography contract', () => {
 
     [
       "tabText: {",
-      "rangeText: {",
       "pssEntryKicker: {",
       "pssEntryTitle: {",
       "curvedTabLabel: {",
@@ -160,6 +159,7 @@ describe('Fiteatsy typography contract', () => {
       "insightTitle: {",
       "insightCopy: {"
     ].forEach((style) => expect(tracker).toContain(style));
+    expect(tracker).not.toContain("rangeText: {");
     expect(tracker).toContain("fontFamily: 'Lato_700Bold'");
     expect(tracker).toContain("fontFamily: 'Lato_600SemiBold'");
     expect(tracker).toContain("fontFamily: 'Lato_500Medium'");

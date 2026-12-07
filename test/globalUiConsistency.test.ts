@@ -56,6 +56,17 @@ describe('Journey and Tracker UI consistency', () => {
     expect(source).not.toContain('Your 7 day’s Recovery Trend');
   });
 
+  test('removes the Tracker range filter while preserving the internal seven-day insights request', () => {
+    const source = read('src/screens/home/TrackerScreen.tsx');
+    expect(source).not.toContain('Toggle range mode');
+    expect(source).not.toContain('setRangeMode');
+    expect(source).not.toContain("rangeMode === '30D'");
+    expect(source).not.toContain('topRowRangeOnly');
+    expect(source).toContain("const [rangeMode] = useState<RangeMode>('7D');");
+    expect(source).toContain('rangeMode,');
+    expect(source).toContain('<CurvedHealthTabs activeTab={activeHealthTab} onChange={setActiveHealthTab} />');
+  });
+
   test('bottom navigation reserves a stable visible surface without vertical translation', () => {
     const source = read('src/components/FloatingTabBar.tsx');
     expect(source).toContain("backgroundColor: '#0D1013'");
