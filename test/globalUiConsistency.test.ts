@@ -42,11 +42,14 @@ describe('Journey and Tracker UI consistency', () => {
     expect(source).toContain('recoveryNodeSelected');
   });
 
-  test('uses shared segmented control and compact Tracker categories', () => {
+  test('uses compact Health Tracker categories without a Wellness segment', () => {
     const source = read('src/screens/home/TrackerScreen.tsx');
-    expect(source).toContain("import { SegmentedTabs } from '../../components/SegmentedTabs'");
-    expect(source).toContain("label: 'Health'");
-    expect(source).toContain("label: 'Wellness'");
+    expect(source).not.toContain("import { SegmentedTabs } from '../../components/SegmentedTabs'");
+    expect(source).not.toContain("label: 'Wellness'");
+    expect(source).toContain('<CurvedHealthTabs activeTab={activeHealthTab} onChange={setActiveHealthTab} />');
+    expect(source).toContain("navigation.navigate('LifestyleHabits')");
+    expect(source).toContain('Daily lifestyle');
+    expect(source.indexOf('Daily lifestyle')).toBeGreaterThan(source.indexOf('healthMiniGrid'));
     expect(source).toContain("height: 264");
     expect(source).toContain("if (score == null) return 'Waiting for data'");
     expect(source).toContain('Scores appear automatically when enough recent health data is available.');

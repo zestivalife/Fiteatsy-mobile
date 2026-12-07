@@ -7,7 +7,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Circle, Defs, LinearGradient as SvgLinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { Screen } from '../../components/Screen';
 import { Card } from '../../components/Card';
-import { SegmentedTabs } from '../../components/SegmentedTabs';
 import { colors, radius, spacing, typography } from '../../design/tokens';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import { useAppContext } from '../../state/AppContext';
@@ -1237,7 +1236,7 @@ export const TrackerScreen = () => {
   const isLight = themeMode === 'light';
   const todayWeekIndex = new Date().getDay();
 
-  const [activeTab, setActiveTab] = useState<TrackerTab>('health');
+  const [activeTab] = useState<TrackerTab>('health');
   const [activeHealthTab, setActiveHealthTab] = useState<HealthSubTab>('overview');
   const sectionHighlight = activeTab === 'wellness' ? '#60AF00' : '#60AF00';
   const badgeHighlight = activeTab === 'wellness' ? '#60AF00' : '#60AF00';
@@ -1765,6 +1764,36 @@ export const TrackerScreen = () => {
         {renderMiniStat('Hydration', decimalLabel(hydrationValue, ' L'), 'water-outline')}
         {renderMiniStat('Active', numberLabel(activeMinutesValue, ' min'), 'pulse-outline')}
       </View>
+      <Pressable
+        style={[styles.pssEntryCard, !isLight && styles.pssEntryCardDark]}
+        onPress={() => navigation.navigate('Pss10Assessment')}
+        accessibilityRole="button"
+        accessibilityLabel="Open Stress Test"
+      >
+        <View style={styles.pssEntryIcon}>
+          <Ionicons name="sparkles-outline" size={22} color={MIND_ACCENT} />
+        </View>
+        <View style={styles.pssEntryText}>
+          <Text style={styles.pssEntryKicker}>Mind / Stress</Text>
+          <Text style={styles.pssEntryTitle}>Stress Test</Text>
+          <Text style={styles.pssEntryCopy}>Stress score and history, stored as a self-reported trend.</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color="#C9C7FF" />
+      </Pressable>
+      <Pressable
+        style={[styles.pssEntryCard, !isLight && styles.pssEntryCardDark]}
+        onPress={() => navigation.navigate('LifestyleHabits')}
+        accessibilityRole="button"
+        accessibilityLabel="Record daily lifestyle"
+      >
+        <View style={styles.pssEntryIcon}><Ionicons name="leaf-outline" size={22} color="#60AF00" /></View>
+        <View style={styles.pssEntryText}>
+          <Text style={styles.pssEntryKicker}>Recovery</Text>
+          <Text style={styles.pssEntryTitle}>Daily lifestyle</Text>
+          <Text style={styles.pssEntryCopy}>Record today’s routine and recovery habits.</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color="#9ACB60" />
+      </Pressable>
     </View>
   );
 
@@ -1844,11 +1873,7 @@ export const TrackerScreen = () => {
 
   return (
     <Screen scroll contentStyle={styles.screenContent}>
-      <View style={styles.topRow}>
-        <View style={styles.tabSwitch}>
-          <SegmentedTabs tabs={[{ key: 'health', label: 'Health' }, { key: 'wellness', label: 'Wellness' }]} value={activeTab} onChange={setActiveTab} />
-        </View>
-
+      <View style={[styles.topRow, styles.topRowRangeOnly]}>
         <Pressable
           style={[styles.rangeChip, !isLight && styles.rangeChipDark, rangeMode === '30D' && styles.rangeChipActive, rangeMode === '30D' && { backgroundColor: badgeHighlight, borderColor: badgeHighlight }]}
           onPress={() => setRangeMode((mode) => (mode === '7D' ? '30D' : '7D'))}
@@ -1859,182 +1884,10 @@ export const TrackerScreen = () => {
         </Pressable>
       </View>
 
-      {activeTab === 'health' ? (
-        <>
-          <CurvedHealthTabs activeTab={activeHealthTab} onChange={setActiveHealthTab} />
-          {renderHealthTabContent()}
-        </>
-      ) : (
-        <>
-          <Card style={[styles.summaryCard, !isLight && styles.summaryCardDark]}>
-        <View style={styles.summaryStatsRow}>
-          <View style={styles.summaryStat}>
-            <Text style={[styles.summaryValue, !isLight && styles.summaryValueDark]}>{selected.calories.toFixed(1)}</Text>
-            <Text style={[styles.summaryLabel, !isLight && styles.summaryLabelDark]}>Cal</Text>
-          </View>
-          <View style={styles.summaryStat}>
-            <Text style={[styles.summaryValue, !isLight && styles.summaryValueDark]}>{selected.distanceKm.toFixed(1)}</Text>
-            <Text style={[styles.summaryLabel, !isLight && styles.summaryLabelDark]}>Km</Text>
-          </View>
-          <View style={styles.summaryStat}>
-            <Text style={[styles.summaryValue, !isLight && styles.summaryValueDark]}>{selected.steps}</Text>
-            <Text style={[styles.summaryLabel, !isLight && styles.summaryLabelDark]}>Steps</Text>
-          </View>
-        </View>
-
-        <Pressable style={[styles.compareButton, !isLight && styles.compareButtonDark]} onPress={() => setCompareYesterday((v) => !v)} accessibilityRole="button" accessibilityLabel="Toggle recovery comparison">
-          <Text style={[styles.compareButtonText, !isLight && styles.compareButtonTextDark]}>{compareYesterday ? 'Hide Comparison' : 'Recovery vs Yesterday'}</Text>
-        </Pressable>
-      </Card>
-
-      <View style={styles.daysRow}>
-        {days.map((day, index) => {
-          const active = index === selectedDay;
-          return (
-            <Pressable
-              key={day.key}
-              style={[styles.dayCard, isLight ? styles.dayCardLight : styles.dayCardDark, active && styles.dayCardActive, active && { backgroundColor: sectionHighlight, borderColor: sectionHighlight }]}
-              onPress={() => setSelectedDay(index)}
-            >
-              <Text
-                style={[
-                  styles.dayName,
-                  !active && { color: '#FFFFFF' },
-                  active && styles.dayNameActive
-                ]}
-              >
-                {day.dayLabel}
-              </Text>
-              <Text
-                style={[
-                  styles.dayDate,
-                  !active && { color: '#FFFFFF' },
-                  active && styles.dayDateActive
-                ]}
-              >
-                {day.dateNum}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Pressable
-        style={[styles.pssEntryCard, !isLight && styles.pssEntryCardDark]}
-        onPress={() => navigation.navigate('Pss10Assessment')}
-        accessibilityRole="button"
-        accessibilityLabel="Open Stress Test"
-      >
-        <View style={styles.pssEntryIcon}>
-          <Ionicons name="sparkles-outline" size={22} color={MIND_ACCENT} />
-        </View>
-        <View style={styles.pssEntryText}>
-          <Text style={styles.pssEntryKicker}>Mind / Stress</Text>
-          <Text style={styles.pssEntryTitle}>Stress Test</Text>
-          <Text style={styles.pssEntryCopy}>Stress score and history, stored as a self-reported trend.</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={20} color="#C9C7FF" />
-      </Pressable>
-
-      <Pressable
-        style={[styles.pssEntryCard, !isLight && styles.pssEntryCardDark]}
-        onPress={() => navigation.navigate('LifestyleHabits')}
-        accessibilityRole="button"
-        accessibilityLabel="Record daily lifestyle"
-      >
-        <View style={styles.pssEntryIcon}><Ionicons name="leaf-outline" size={22} color="#60AF00" /></View>
-        <View style={styles.pssEntryText}>
-          <Text style={styles.pssEntryKicker}>Recovery</Text>
-          <Text style={styles.pssEntryTitle}>Daily lifestyle</Text>
-          <Text style={styles.pssEntryCopy}>Record today’s routine and recovery habits.</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={20} color="#9ACB60" />
-      </Pressable>
-
-      <Animated.View
-        style={{
-          opacity: contentAnim,
-          transform: [
-            {
-              translateY: contentAnim.interpolate({ inputRange: [0.86, 1], outputRange: [8, 0] })
-            }
-          ]
-        }}
-      >
-        <View style={styles.grid}>
-          {[0, 2].map((startIndex) => (
-            <View key={String(startIndex)} style={styles.metricRow}>
-              {metrics.slice(startIndex, startIndex + 2).map((metric) =>
-                metric.kind === 'spark' ? (
-                  <MetricSparkCard
-                    key={metric.key}
-                    title={metric.title}
-                    subtitle={metric.subtitle}
-                    icon={metric.icon}
-                    color={metric.color}
-                    data={metric.values}
-                    value={metric.latestValue}
-                    unit={metric.unit}
-                    signalState={metric.signalState}
-                    recoveryImpact={metric.recoveryImpact}
-                    freshness={metric.freshness}
-                    confidence={metric.confidence}
-                    primary={metric.primary}
-                    onOpen={() => openDetail(metric)}
-                    isLight={isLight}
-                  />
-                ) : (
-                  <MetricBarsCard
-                    key={metric.key}
-                    title={metric.title}
-                    subtitle={metric.subtitle}
-                    icon={metric.icon}
-                    color={metric.color}
-                    bars={metric.values}
-                    value={metric.latestValue}
-                    unit={metric.unit}
-                    signalState={metric.signalState}
-                    recoveryImpact={metric.recoveryImpact}
-                    freshness={metric.freshness}
-                    confidence={metric.confidence}
-                    primary={metric.primary}
-                    onOpen={() => openDetail(metric)}
-                    isLight={isLight}
-                  />
-                )
-              )}
-            </View>
-          ))}
-        </View>
-      </Animated.View>
-
-      <Card style={[styles.insightCard, !isLight && styles.insightCardDark]}>
-        <Text style={[styles.insightTitle, !isLight && styles.insightTitleDark]}>Fiteatsy Insight</Text>
-        <Text style={[styles.insightCopy, !isLight && styles.insightCopyDark]}>
-          {trackerInsightsLoading ? "Fiteatsy is analyzing today's trends..." : trackerInsights.summary || fallbackSummaryText}
-        </Text>
-        <Text style={[styles.insightSub, !isLight && styles.insightSubDark]}>
-          Range: {rangeMode} • Day: {selected.dayLabel} {selected.dateNum}
-        </Text>
-      </Card>
-
-          <Card style={[styles.insightCard, !isLight && styles.insightCardDark, styles.suggestionCard]}>
-            <Text style={[styles.insightTitle, !isLight && styles.insightTitleDark]}>Improvement Suggestions</Text>
-            <View style={styles.suggestionList}>
-              {(trackerInsights.suggestions.length ? trackerInsights.suggestions : [
-                'Protect one micro-break before your next work block.',
-                'Check whether recovery direction is improving or settling.',
-                'Tap any metric card for a deeper trend explanation.'
-              ]).slice(0, 3).map((item, index) => (
-                <View key={item + '-' + index} style={styles.suggestionRow}>
-                  <View style={[styles.suggestionDot, { backgroundColor: sectionHighlight }]} />
-                  <Text style={[styles.suggestionText, !isLight && styles.suggestionTextDark]}>{item}</Text>
-                </View>
-              ))}
-            </View>
-          </Card>
-        </>
-      )}
+      <>
+        <CurvedHealthTabs activeTab={activeHealthTab} onChange={setActiveHealthTab} />
+        {renderHealthTabContent()}
+      </>
     </Screen>
   );
 };
@@ -2050,6 +1903,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     marginBottom: 8
+  },
+  topRowRangeOnly: {
+    justifyContent: 'flex-end'
   },
   tabSwitch: {
     flex: 1,
