@@ -450,6 +450,9 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     } catch (error) {
       if (!mounted.current||activeGeneration!==syncGeneration.current) return;
       if (error instanceof HealthSyncUploadPendingError || error instanceof HealthSyncPostUploadRefreshError) {
+        const androidRecalculationIncomplete = Platform.OS === 'android'
+          && error instanceof HealthSyncPostUploadRefreshError
+          && !error.recalculationCompleted;
         mergeLocalObservations(error.observations);
         mergePresentationObservations(error.payload.presentationObservations ?? []);
         setSelectedDeviceId(adapter.appId);
@@ -461,7 +464,9 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         setDiagnostics(error.diagnostics);
         setProviderState('CONNECTED');
         await markLocalHealthProviderConnected(localScope);
-        setUploadState(error instanceof HealthSyncPostUploadRefreshError ? 'SYNCED' : 'PENDING');
+        setUploadState(androidRecalculationIncomplete
+          ? 'ERROR'
+          : error instanceof HealthSyncPostUploadRefreshError ? 'SYNCED' : 'PENDING');
         const locallyAvailableTypes = new Set(error.observations
           .filter((item) => !item.deleted)
           .map((item) => item.metricType));
@@ -469,7 +474,9 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
           definition.metricKey,
           locallyAvailableTypes.has(definition.backendCanonicalType) ? 'DATA_AVAILABLE' : 'NO_VISIBLE_DATA'
         ])));
-        setMessage(error instanceof HealthSyncPostUploadRefreshError
+        setMessage(androidRecalculationIncomplete
+          ? `${sourceName} data was uploaded, but score calculation did not complete. Local data remains available.`
+          : error instanceof HealthSyncPostUploadRefreshError
           ? `${sourceName} data was uploaded. Account status will refresh automatically.`
           : `${sourceName} data is available locally. Upload is pending.`);
         if (error instanceof HealthSyncPostUploadRefreshError) {

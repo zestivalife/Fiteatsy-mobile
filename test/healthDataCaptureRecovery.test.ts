@@ -29,14 +29,16 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(manager).toContain('checkpointAfter: rejected === 0 ? anchors : undefined');
   });
 
-  test('telemetry and post-upload refresh cannot block or misclassify authoritative ingestion', () => {
+  test('telemetry and post-upload refresh distinguish a failed recalculation from a completed calculation refresh', () => {
     const manager = read('src/services/healthSyncManager.ts');
     const coordinator = read('src/services/canonicalHealthSyncCoordinator.ts');
     expect(manager).toContain('beginWearableSyncRun(governed.connectionId, governed.provider, governed.trigger).catch(() => null)');
     expect(manager).toContain("'health_sync_checkpoint_commit_timeout').catch(() => undefined)");
     expect(manager).toContain('HealthSyncPostUploadRefreshError');
-    expect(manager).toContain('if (payload && uploadCompleted) throw new HealthSyncPostUploadRefreshError');
-    expect(coordinator).toContain("error instanceof HealthSyncPostUploadRefreshError ? 'SYNCED' : 'PENDING'");
+    expect(manager).toContain('recalculationCompleted = true;');
+    expect(manager).toContain('new HealthSyncPostUploadRefreshError(payload, observations, recalculationCompleted)');
+    expect(coordinator).toContain("Platform.OS === 'android'");
+    expect(coordinator).toContain('!error.recalculationCompleted');
   });
 
   test('native read, upload, and checkpoint stages are all bounded', () => {

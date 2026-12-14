@@ -248,7 +248,7 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
                       <Text style={[styles.period, { color: palette.textSecondary }]}>{presentation.period}</Text>
                       <Text style={[styles.status, { color: status === 'available locally' ? palette.success : palette.textMuted }]}>{status}</Text>
                     </View>
-                    {metric.observation?.sourceMetadata?.sourceApplication ? (
+                    {Platform.OS !== 'android' && metric.observation?.sourceMetadata?.sourceApplication ? (
                       <Text style={[styles.source, { color: palette.textMuted }]}>Source: {metric.observation.sourceMetadata.sourceApplication}</Text>
                     ) : null}
                   </Pressable>

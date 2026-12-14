@@ -90,11 +90,18 @@ export class HealthSyncPostUploadRefreshError extends Error {
   payload: WearableSyncPayload;
   observations: HealthObservationDraft[];
   diagnostics: HealthSourceMetricDiagnostic[];
+  /**
+   * A post-upload error can occur either before the authoritative calculation
+   * completed or while refreshing its projections.  Consumers must not treat
+   * the former as a completed calculation.
+   */
+  recalculationCompleted: boolean;
 
-  constructor(payload: WearableSyncPayload, observations: HealthObservationDraft[]) {
+  constructor(payload: WearableSyncPayload, observations: HealthObservationDraft[], recalculationCompleted = false) {
     super('health_sync_post_upload_refresh_pending');
     this.payload = payload;
     this.observations = observations;
+    this.recalculationCompleted = recalculationCompleted;
     this.diagnostics = buildHealthSourceDiagnostics(payload.provider === 'Apple Health' ? 'APPLE_HEALTH' : 'HEALTH_CONNECT', payload, { state: 'SUCCESS' });
   }
 }
@@ -225,6 +232,7 @@ export const runHealthSync = async (
   let payload: WearableSyncPayload | null = null;
   let observations: HealthObservationDraft[] = [];
   let uploadCompleted = false;
+  let recalculationCompleted = false;
   try {
     // Local source access is the first I/O boundary. A backend checkpoint lookup
     // must never delay or prevent HealthKit / Health Connect from returning data.
@@ -306,6 +314,7 @@ export const runHealthSync = async (
         }),
         timeoutMs:60_000
       }),'health_sync_recalculation_timeout');
+      recalculationCompleted = true;
       await markLocalHealthUploaded(localScope,true);
     }
     if (governed && Object.keys(anchors).length && rejected === 0) {
@@ -339,7 +348,7 @@ export const runHealthSync = async (
     // The native read and durable local write have already succeeded. Any later
     // failure belongs to the upload/backend plane and must not erase readable
     // device data or turn the provider into a disconnected state.
-    if (payload && uploadCompleted) throw new HealthSyncPostUploadRefreshError(payload, observations);
+    if (payload && uploadCompleted) throw new HealthSyncPostUploadRefreshError(payload, observations, recalculationCompleted);
     if (payload) throw new HealthSyncUploadPendingError(payload, observations);
     throw error;
   }
