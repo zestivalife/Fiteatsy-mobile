@@ -12,12 +12,35 @@ const CAFE_MOKARA = {
 
 function atCafeMokara(workshop: WorkshopView): WorkshopView {
   const imageOverride = WORKSHOP_IMAGE_OVERRIDES[workshop.id];
+  const media = WORKSHOP_MEDIA_BY_SLUG[workshop.slug];
   return {
     ...workshop,
     ...CAFE_MOKARA,
     ...(imageOverride ? { imageUrl: imageOverride, featuredImageUrl: imageOverride, bannerImageUrl: imageOverride, galleryUrls: [imageOverride] } : {}),
+    ...(media ? {
+      imageUrl: media.portrait ?? media.horizontal ?? workshop.imageUrl,
+      featuredImageUrl: media.horizontal ?? media.portrait ?? workshop.featuredImageUrl,
+      bannerImageUrl: media.horizontal ?? media.portrait ?? workshop.bannerImageUrl,
+      galleryUrls: media.gallery ? [media.gallery] : workshop.galleryUrls,
+    } : {}),
   };
 }
+
+// Stable route slugs are explicit identifiers and remain stable when editorial
+// titles/descriptions change. These assets are local, versioned and do not use
+// semantic title fallbacks or cross-workshop substitutions.
+const WORKSHOP_MEDIA_BY_SLUG: Record<string, { portrait?: string; horizontal?: string; gallery?: string }> = {
+  "3d-canvas-clay-art": { portrait: "/workshops/supplied/3d-canvas-clay-art-portrait.png", horizontal: "/workshops/supplied/3d-canvas-clay-art-horizontal.png", gallery: "/workshops/supplied/3d-canvas-clay-art-gallery.png" },
+  "clay-crafting": { portrait: "/workshops/supplied/clay-crafting-portrait.png", horizontal: "/workshops/supplied/clay-crafting-horizontal.png", gallery: "/workshops/supplied/clay-crafting-gallery.png" },
+  "clay-flower-bouquet": { portrait: "/workshops/supplied/clay-flower-bouquet-portrait.png", horizontal: "/workshops/supplied/clay-flower-bouquet-horizontal.png", gallery: "/workshops/supplied/clay-flower-bouquet-gallery.png" },
+  "clay-home-decor": { horizontal: "/workshops/supplied/clay-home-decor-horizontal.png", gallery: "/workshops/supplied/clay-home-decor-gallery.png" },
+  "clay-labubu-doll": { portrait: "/workshops/supplied/clay-labubu-doll-portrait.png", horizontal: "/workshops/supplied/clay-labubu-doll-horizontal.png", gallery: "/workshops/supplied/clay-labubu-doll-gallery.png" },
+  "clay-miniature-magnet": { portrait: "/workshops/supplied/clay-miniature-magnet-portrait.png", horizontal: "/workshops/supplied/clay-miniature-magnet-horizontal.png", gallery: "/workshops/supplied/clay-miniature-magnet-gallery.png" },
+  "clay-miniature-world": { portrait: "/workshops/supplied/clay-miniature-world-portrait.png", horizontal: "/workshops/supplied/clay-miniature-world-horizontal.png", gallery: "/workshops/supplied/clay-miniature-world-gallery.png" },
+  "clay-tic-tac-toe": { portrait: "/workshops/supplied/clay-tic-tac-toe-portrait.png", horizontal: "/workshops/supplied/clay-tic-tac-toe-horizontal.png", gallery: "/workshops/supplied/clay-tic-tac-toe-gallery.png" },
+  "clay-trinkle-tray": { portrait: "/workshops/supplied/clay-trinkle-tray-portrait.png", horizontal: "/workshops/supplied/clay-trinkle-tray-horizontal.png" },
+  "coil-pottery": { portrait: "/workshops/supplied/coil-pottery-portrait.png", horizontal: "/workshops/supplied/coil-pottery-horizontal.png", gallery: "/workshops/supplied/coil-pottery-gallery.png" },
+};
 
 // Explicit, stable associations keyed by workshop ID. A title edit must never
 // silently change an image. Only audited replacements belong in this manifest.
