@@ -32,6 +32,7 @@ export type ConnectionPreview = {
   consent_required: boolean;
   consultant?: ExternalConsultantProfile | null;
 };
+export type PendingConnectionInvitation = { id: string; pin: string; pin_hint: string; expires_at: string; requested_scopes: ConsultantScope[]; status: 'PENDING' };
 
 export type ExternalDietPlan = { id: string; plan_id: string; plan_version: number; title: string; content: Record<string, unknown>; status: string; published_at: string; is_active: boolean };
 export type ExternalAppointment = { id: string; appointment_id: string; title: string; starts_at: string; ends_at: string; status: string; created_at: string };
@@ -57,6 +58,7 @@ export const connectExternalConsultant = (pin: string, acceptedScopes: Consultan
     pin, acceptedScopes, consentVersion: CONSENT_VERSION, idempotencyKey: key
   }, authorizationHeaders(sessionToken));
 export const listExternalConsultants = (sessionToken: string) => apiFetch<{ connections: ExternalConsultantConnection[] }>('/v1/external-consultants', { headers: authorizationHeaders(sessionToken) });
+export const getPendingExternalConsultantInvitation = (sessionToken: string) => apiFetch<{ invitation: PendingConnectionInvitation | null }>('/v1/external-consultants/pending', { headers: authorizationHeaders(sessionToken) });
 export const getExternalConsultant = (id: string, sessionToken: string) => apiFetch<{ connection: ExternalConsultantConnection }>(`/v1/external-consultants/${encodeURIComponent(id)}`, { headers: authorizationHeaders(sessionToken) });
 export const getExternalDietPlans = (id: string, sessionToken: string) => apiFetch<{ plans: ExternalDietPlan[] }>(`/v1/external-consultants/${encodeURIComponent(id)}/diet-plans`, { headers: authorizationHeaders(sessionToken) });
 export const selectExternalDietPlan = (connectionId: string, publicationId: string, sessionToken: string) => apiFetch<{ publication_id: string; active: boolean; selected_at: string }>(`/v1/external-consultants/${encodeURIComponent(connectionId)}/diet-plans/active`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...authorizationHeaders(sessionToken) }, body: JSON.stringify({ publicationId }) });

@@ -54,6 +54,11 @@ externalConsultantsRouter.get('/', async (req, res, next) => {
   catch (error) { return handle(res, next, error); }
 });
 
+externalConsultantsRouter.get('/pending', async (req, res, next) => {
+  try { return res.status(200).json(await requestExternalConsultantApi(getAuthenticatedAccount(req), '/api/v1/fiteatsy-connections/pending')); }
+  catch (error) { return handle(res, next, error); }
+});
+
 for (const child of ['', '/diet-plans', '/appointments']) {
   externalConsultantsRouter.get(`/:connectionId${child}`, async (req: Request, res: Response, next: NextFunction) => {
     try {

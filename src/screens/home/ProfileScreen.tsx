@@ -12,7 +12,7 @@ import { useAppContext } from '../../state/AppContext';
 import { formatConsultantAvailability, formatDobLabel, getConsultantProfile } from '../../utils/healthProfile';
 import { buildHealthProfileCompletion } from '../../utils/healthProfileCompletion';
 import { resolveClientName } from '../../utils/clientIdentity';
-import { getExternalConsultantFeatureStatus } from '../../services/externalConsultantService';
+import { getExternalConsultantFeatureStatus, getPendingExternalConsultantInvitation } from '../../services/externalConsultantService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Profile'>;
 
@@ -27,6 +27,7 @@ const personalInfoOptions: AssessmentGender[] = ['Male', 'Female', 'Prefer not t
 
 export const ProfileScreen = ({ navigation }: Props) => {
   const [externalConsultantsEnabled, setExternalConsultantsEnabled] = useState(false);
+  const [pendingInvitation, setPendingInvitation] = useState<Awaited<ReturnType<typeof getPendingExternalConsultantInvitation>>['invitation']>(null);
   const {
     onboarding,
     setOnboarding,
@@ -64,7 +65,8 @@ export const ProfileScreen = ({ navigation }: Props) => {
       void getExternalConsultantFeatureStatus()
         .then(({ enabled }) => setExternalConsultantsEnabled(enabled))
         .catch(() => setExternalConsultantsEnabled(false));
-    }, [retryPendingHealthProfileSync])
+      if (authSession?.sessionToken) void getPendingExternalConsultantInvitation(authSession.sessionToken).then(({ invitation }) => setPendingInvitation(invitation)).catch(() => setPendingInvitation(null));
+    }, [retryPendingHealthProfileSync, authSession?.sessionToken])
   );
 
   const updateGender = (gender: AssessmentGender) => {
@@ -246,6 +248,7 @@ export const ProfileScreen = ({ navigation }: Props) => {
       </Card>
 
       <ProfileSectionLabel icon="settings-outline" label="SETTINGS" color="#8F96A3" />
+      {externalConsultantsEnabled && pendingInvitation ? <Card style={styles.groupCard}><Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Consultant Connection</Text><Text style={[styles.valueSecondary, { color: palette.textSecondary }]}>A connection request is waiting for your consent.</Text><Text selectable style={[styles.pinValue, { color: palette.textPrimary }]}>{pendingInvitation.pin}</Text><Text style={[styles.valueSecondary, { color: palette.textSecondary }]}>Expires {formatDate(pendingInvitation.expires_at)}</Text><Pressable accessibilityRole="button" style={styles.metricsLink} onPress={() => navigation.navigate('ConnectConsultant')}><Text style={[styles.metricsLinkText, { color: palette.blue }]}>Review and connect</Text><Ionicons name="chevron-forward" size={14} color={palette.blue} /></Pressable></Card> : null}
       <Card style={styles.groupCard}>
         <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Preferences</Text>
         <Pressable accessibilityRole="button" style={styles.securityRow} onPress={() => navigation.navigate('FoodPreferences', { mode: 'profile' })}>
@@ -549,5 +552,11 @@ const styles = StyleSheet.create({
   metricsLinkText: {
     ...typography.bodyStrong,
     fontSize: 13
+  },
+  pinValue: {
+    ...typography.title,
+    letterSpacing: 4,
+    marginTop: 12,
+    marginBottom: 6
   }
 });
