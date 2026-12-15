@@ -18,7 +18,7 @@ import {
 import { toDayKey } from '../../utils/date';
 import { buildRecoveryIntelligence } from '../../services/recoveryIntelligenceEngine';
 import { listBiomarkerHistory, type BiomarkerHistoryItem } from '../../services/reportUploadService';
-import { calculateTrackerBodyBiomarkerHealth, calculateTrackerEnergyBalance, calculateTrackerHealthIntelligence, calculateTrackerStressRecovery } from '../../services/trackerOverviewScores';
+import { calculateTrackerBodyBiomarkerHealth, calculateTrackerEnergyBalance, calculateTrackerStressRecovery } from '../../services/trackerOverviewScores';
 import { getAssessmentHistory, type AssessmentResult } from '../../services/assessmentService';
 import {getHealthIntelligenceV1,getHealthScoreHistory,getHealthScoreSummary,type HealthIntelligenceV1,type HealthScore,type HealthScoreSummary,type HealthScoreType} from '../../services/healthIntelligenceService';
 import { resolveAuthoritativeHealthScore, useCanonicalHealthSyncCoordinator, type CandidateHomeSnapshot, type HealthObservationDto } from '../../services/canonicalHealthSyncCoordinator';
@@ -1416,13 +1416,7 @@ export const TrackerScreen = () => {
   const overviewStressRecoveryScore = calculateTrackerStressRecovery(health.aggregates);
   const overviewEnergyBalanceScore = calculateTrackerEnergyBalance(health.aggregates);
   const overviewBodyBiomarkerScore = calculateTrackerBodyBiomarkerHealth(overviewBiomarkers);
-  const overviewHealthIntelligenceScore = calculateTrackerHealthIntelligence({
-    activity: displayScores?.activity.score ?? null,
-    sleep: displayScores?.sleep.score ?? null,
-    nutrition: displayScores?.nutrition.score ?? null,
-    calm: displayScores?.calm.score ?? null,
-    stressRecovery: overviewStressRecoveryScore
-  });
+  const overviewHealthIntelligence = displayScores?.healthIntelligence ?? null;
   const activityScoreValue = displayScores?.activity.score ?? null;
   const restingHeartRateValue = recoveryIntel.signalCoverage.restingHeartRate ? todayAggregate(['resting_heart_rate']) : null;
   const hrvValue = recoveryIntel.signalCoverage.hrv ? todayAggregate(['hrv_sdnn_ms','hrv_rmssd_ms']) : null;
@@ -1450,7 +1444,7 @@ export const TrackerScreen = () => {
     freshness: score == null ? 'UNKNOWN' : 'CURRENT'
   });
   const canonicalScoreRows: Array<[string, OverviewScore]> = displayScores ? [
-    ['Health Intelligence', overviewCalculatedScore(overviewHealthIntelligenceScore)],
+    ['Health Intelligence', overviewHealthIntelligence ?? overviewCalculatedScore(null)],
     ['Recovery', displayScores.recovery],
     ['Activity', displayScores.activity],
     ['Sleep', displayScores.sleep],

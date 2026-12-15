@@ -37,7 +37,7 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(manager).toContain('HealthSyncPostUploadRefreshError');
     expect(manager).toContain('recalculationCompleted = true;');
     expect(manager).toContain('new HealthSyncPostUploadRefreshError(payload, observations, recalculationCompleted)');
-    expect(coordinator).toContain("Platform.OS === 'android'");
+    expect(coordinator).toContain('hasIncompleteAuthoritativeRecalculation(error)');
     expect(coordinator).toContain('!error.recalculationCompleted');
   });
 
@@ -105,7 +105,7 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(coordinator).not.toContain('automaticInitialSyncStarted');
     expect(coordinator).toContain('refreshQueued.current = true');
     expect(coordinator).toContain('queuedSyncOptions.current');
-    expect(coordinator).toContain('void syncLocalMetrics(nextOptions)');
+    expect(coordinator).toContain('void syncLocalMetricsRef.current?.(nextOptions)');
     expect(coordinator).not.toContain('NetInfo.addEventListener');
     expect(screen).toContain('HEALTHKIT_DAILY_CUMULATIVE_STATISTIC');
     for (const color of ['#FF5E1A','#0A84FF','#5E5CE6','#FF375F','#32D74B','#BF5AF2','#64D2FF']) {

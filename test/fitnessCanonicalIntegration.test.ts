@@ -59,9 +59,9 @@ describe('forward-only Fitness presentation integration', () => {
       'metric.definition.displayName',
       'formatValue(metric)',
       'presentation.period',
-      'statusLabel(metric)',
-      'sourceMetadata.sourceApplication'
+      'statusLabel(metric)'
     ]) expect(healthData).toContain(contract);
+    expect(healthData).not.toContain('sourceMetadata.sourceApplication');
     expect(healthData).not.toContain('Detailed Health Data');
     expect(healthData).not.toContain('<FitnessParameterCards health={health} />');
     expect(healthData).not.toContain('presentation.section.toUpperCase()');

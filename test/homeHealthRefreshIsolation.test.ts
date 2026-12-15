@@ -15,7 +15,8 @@ jest.mock('expo-background-task',()=>({registerTaskAsync:jest.fn(),unregisterTas
 jest.mock('expo-task-manager',()=>({defineTask:jest.fn(),isTaskDefined:jest.fn(()=>false),isTaskRegisteredAsync:jest.fn()}),{virtual:true});
 
 import {ApiClientError} from '../src/services/apiClient';
-import {refreshHomeHealthResponses} from '../src/services/canonicalHealthSyncCoordinator';
+import {canPublishHealthSyncResult, hasIncompleteAuthoritativeRecalculation, refreshHomeHealthResponses} from '../src/services/canonicalHealthSyncCoordinator';
+import {HealthSyncPostUploadRefreshError} from '../src/services/healthSyncManager';
 
 const candidate=(score=81)=>({days:[{activity:{score}}]}) as any;
 const canonical={scores:{activity:{score:null,status:'METHODOLOGY_PENDING'}}} as any;
@@ -88,7 +89,7 @@ test('concurrent Home refreshes apply callbacks only from the latest generation'
 test('a nutrition Star Orb refresh cannot invalidate pending full health refresh responses',()=>{
   const source=require('fs').readFileSync(require('path').join(process.cwd(),'src/services/canonicalHealthSyncCoordinator.ts'),'utf8');
   const starOrbRefresh=source.slice(source.indexOf('const refreshStarOrbSnapshot'),source.indexOf('const refreshRemoteSnapshot'));
-  const fullHealthRefresh=source.slice(source.indexOf('const refreshRemoteSnapshot'),source.indexOf('const syncLocalMetrics'));
+  const fullHealthRefresh=source.slice(source.indexOf('const refreshRemoteSnapshot'),source.indexOf('const syncLocalMetrics = useCallback'));
   expect(starOrbRefresh).toContain('const generation = ++starOrbRefreshGeneration.current;');
   expect(starOrbRefresh).toContain('generation !== starOrbRefreshGeneration.current');
   expect(starOrbRefresh).not.toContain('remoteRefreshGeneration.current');
@@ -98,7 +99,7 @@ test('a nutrition Star Orb refresh cannot invalidate pending full health refresh
 test('older full and nutrition Star Orb responses cannot overwrite the newer request',()=>{
   const source=require('fs').readFileSync(require('path').join(process.cwd(),'src/services/canonicalHealthSyncCoordinator.ts'),'utf8');
   const starOrbRefresh=source.slice(source.indexOf('const refreshStarOrbSnapshot'),source.indexOf('const refreshRemoteSnapshot'));
-  const fullHealthRefresh=source.slice(source.indexOf('const refreshRemoteSnapshot'),source.indexOf('const syncLocalMetrics'));
+  const fullHealthRefresh=source.slice(source.indexOf('const refreshRemoteSnapshot'),source.indexOf('const syncLocalMetrics = useCallback'));
   expect(starOrbRefresh).toContain('generation !== starOrbRefreshGeneration.current');
   expect(fullHealthRefresh).toContain('const starOrbGeneration = ++starOrbRefreshGeneration.current;');
   expect(fullHealthRefresh).toContain('starOrbGeneration === starOrbRefreshGeneration.current');
@@ -121,4 +122,25 @@ test('account change, logout, and unmount prevent obsolete Star Orb publication'
   expect(starOrbRefresh).toContain('if (!mounted.current || generation !== starOrbRefreshGeneration.current) return;');
   expect(starOrbRefresh).toContain("console.warn('[HomeHealthRefresh] request failed; preserving last valid endpoint state'");
   expect(starOrbRefresh).not.toContain('setCandidateIntelligence');
+});
+
+test('account-scoped local sync completion rejects a late result after account change or logout',()=>{
+  const accountAScope='account:client-a:apple-health';
+  expect(canPublishHealthSyncResult({
+    requestScope:accountAScope,currentScope:accountAScope,requestGeneration:4,currentGeneration:4
+  })).toBe(true);
+  expect(canPublishHealthSyncResult({
+    requestScope:accountAScope,currentScope:'account:client-b:apple-health',requestGeneration:4,currentGeneration:5
+  })).toBe(false);
+  expect(canPublishHealthSyncResult({
+    requestScope:accountAScope,currentScope:null,requestGeneration:4,currentGeneration:5
+  })).toBe(false);
+});
+
+test('an incomplete authoritative recalculation remains an error instead of a completed sync',()=>{
+  const payload={provider:'Apple Health',observations:[],presentationObservations:[],anchors:{},metrics:{},dataQuality:{confidence:1,isEstimated:false,warnings:[],connectedMetrics:{}}} as any;
+  const incomplete=new HealthSyncPostUploadRefreshError(payload,[],false);
+  const projectionRefresh=new HealthSyncPostUploadRefreshError(payload,[],true);
+  expect(hasIncompleteAuthoritativeRecalculation(incomplete)).toBe(true);
+  expect(hasIncompleteAuthoritativeRecalculation(projectionRefresh)).toBe(false);
 });

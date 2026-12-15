@@ -248,9 +248,6 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
                       <Text style={[styles.period, { color: palette.textSecondary }]}>{presentation.period}</Text>
                       <Text style={[styles.status, { color: status === 'available locally' ? palette.success : palette.textMuted }]}>{status}</Text>
                     </View>
-                    {Platform.OS !== 'android' && metric.observation?.sourceMetadata?.sourceApplication ? (
-                      <Text style={[styles.source, { color: palette.textMuted }]}>Source: {metric.observation.sourceMetadata.sourceApplication}</Text>
-                    ) : null}
                   </Pressable>
               );
             })}
@@ -326,7 +323,6 @@ const styles = StyleSheet.create({
   metricValue: { ...typography.metric, fontSize: 34, lineHeight: 42, marginTop: spacing.lg },
   metricFooter: { marginTop: spacing.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   period: typography.subtext,
-  source: { ...typography.subtext, marginTop: spacing.xxs },
   refreshButton: { minHeight: 52, marginTop: spacing.lg, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   refreshText: { ...typography.button, color: '#FFFFFF' },
   updatedAt: { ...typography.subtext, marginTop: spacing.sm, textAlign: 'center' },

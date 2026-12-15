@@ -61,8 +61,8 @@ test('the HealthData route mounts the accepted dedicated connected-health experi
   expect(screen.getByText('3,200 count')).toBeTruthy();
   expect(screen.getByText('2.5 km')).toBeTruthy();
   expect(screen.getAllByText('12:00 AM – Now')).toHaveLength(2);
-  expect(screen.getByText('Source: iPhone')).toBeTruthy();
-  expect(screen.getByText('Source: Apple Watch')).toBeTruthy();
+  expect(screen.queryByText('Source: iPhone')).toBeNull();
+  expect(screen.queryByText('Source: Apple Watch')).toBeNull();
   expect(screen.getAllByText('available locally')).toHaveLength(2);
   expect(screen.queryByText('synced')).toBeNull();
   expect(screen.getByText('Sync')).toBeTruthy();
@@ -75,7 +75,7 @@ test('the HealthData route mounts the accepted dedicated connected-health experi
   expect(mockRequestAccess).toHaveBeenCalledTimes(1);
 });
 
-test('Android retains Health Connect provenance internally without rendering raw source package identifiers on metric cards', () => {
+test('metric cards retain platform provenance internally without rendering raw source identifiers', () => {
   jest.replaceProperty(Platform, 'OS', 'android');
   mockHealthConnectProviderAvailability.mockReturnValue({
     availability: 'AVAILABLE', permissionState: 'GRANTED', checkedAtISO: null, refresh: jest.fn()
