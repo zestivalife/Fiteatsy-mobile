@@ -6,7 +6,7 @@ jest.mock('expo-secure-store',()=>({
   getItemAsync:jest.fn(async(key:string)=>mockSecureValues.get(key)??null),
   setItemAsync:jest.fn(async(key:string,value:string)=>{mockSecureValues.set(key,value);}),
   deleteItemAsync:jest.fn(async(key:string)=>{mockSecureValues.delete(key);})
-}));
+}),{virtual:true});
 jest.mock('@react-native-async-storage/async-storage',()=>({
   __esModule:true,default:{
     getItem:jest.fn(async(key:string)=>mockLegacyValues.get(key)??null),
