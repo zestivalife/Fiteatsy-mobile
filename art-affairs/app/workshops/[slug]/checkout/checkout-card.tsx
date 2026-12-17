@@ -73,29 +73,32 @@ export function CheckoutCard({
   ].join("\n");
   const whatsappUrl = `https://wa.me/919762006688?text=${encodeURIComponent(message)}`;
   return (
-    <main className="min-h-screen bg-[#f4f5f3] px-5 py-7 md:py-12">
+    <main className="min-h-screen bg-[#f4f5f3] px-4 py-4 md:px-6 md:py-6">
       <div className="mx-auto max-w-[1120px]">
-        <Link
-          href={`/workshops/${workshop.slug}`}
-          className="inline-flex items-center gap-2 rounded-full border border-[#39C9C3] px-5 py-2.5 text-[13px] font-medium text-[#137D80]"
-        >
-          ← Back
-        </Link>
-        <section className="mt-12 rounded-[24px] bg-white p-5 shadow-[0_16px_50px_rgba(20,20,16,.08)] md:p-10">
-          <div className="grid items-center gap-6 border-b border-black/10 pb-7 md:grid-cols-[250px_1fr_auto]">
+        <section className="rounded-[24px] bg-white p-4 shadow-[0_16px_50px_rgba(20,20,16,.08)] md:p-6">
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <Link
+              href={`/workshops/${workshop.slug}`}
+              className="inline-flex items-center gap-2 rounded-full border border-[#39C9C3] px-4 py-2 text-[12px] font-medium text-[#137D80]"
+            >
+              ← Back
+            </Link>
+            <span className="text-[10px] font-semibold uppercase tracking-[.16em] text-black/35">Checkout</span>
+          </div>
+          <div className="grid items-center gap-4 border-b border-black/10 pb-5 md:grid-cols-[210px_1fr_auto]">
             <div className="relative aspect-[16/8] overflow-hidden rounded-[14px] bg-black/5">
               {workshop.imageUrl && (
                 <Image
                   src={workshop.imageUrl}
                   alt={workshop.title}
                   fill
-                  sizes="250px"
+                  sizes="210px"
                   className="object-cover"
                 />
               )}
             </div>
             <div>
-              <h1 className="text-[30px] font-medium leading-tight tracking-[-.045em]">
+              <h1 className="text-[26px] font-medium leading-tight tracking-[-.045em]">
                 {workshop.title}
               </h1>
               <p className="mt-2 text-[14px] text-black/45">
@@ -103,11 +106,11 @@ export function CheckoutCard({
                 {quantity > 1 ? "s" : ""}
               </p>
             </div>
-            <p className="text-[30px] font-semibold tracking-[-.04em]">
+            <p className="text-[26px] font-semibold tracking-[-.04em]">
               {inr(total)}
             </p>
           </div>
-          <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-start">
+          <div className="grid gap-6 lg:grid-cols-[1fr_390px] lg:items-start">
           <div>
           <div className="grid gap-x-10 gap-y-5 border-b border-black/10 py-7 text-[14px] md:grid-cols-[190px_1fr]">
             <p className="text-black/45">Booking date</p>
@@ -194,7 +197,7 @@ export function CheckoutCard({
           </div>
           <div>
           <div className="mt-6 grid gap-5 rounded-[18px] border border-[#39C9C3]/30 bg-[#f4fbfa] p-5 md:grid-cols-[180px_1fr] md:items-center">
-            <div className="mx-auto w-[170px] overflow-hidden rounded-xl bg-white p-2 shadow-sm">
+            <div className="mx-auto w-[135px] overflow-hidden rounded-xl bg-white p-2 shadow-sm">
               <Image
                 src="/payment-qr.jpeg"
                 alt="Scan to pay Art Affair booking amount"
@@ -230,7 +233,7 @@ export function CheckoutCard({
             <p className="mt-5 rounded-xl border border-dashed border-[#137D80]/35 bg-white px-4 py-3 text-[11px] leading-relaxed text-black/60">
               <b className="text-black">Payment proof:</b> After paying, attach the payment screenshot in WhatsApp before sending your booking request.
             </p>
-            <div className="mt-5 grid gap-4 md:grid-cols-3">
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
               <CustomerField
                 label="Full name"
                 name="name"
