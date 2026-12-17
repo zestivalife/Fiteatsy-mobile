@@ -83,7 +83,7 @@ export function CheckoutCard({
             >
               ← Back
             </Link>
-            <span className="text-[10px] font-semibold uppercase tracking-[.16em] text-black/35">Checkout</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[.2em] text-black/35">Secure booking</span>
           </div>
           <div className="grid items-center gap-4 border-b border-black/10 pb-5 md:grid-cols-[210px_1fr_auto]">
             <div className="relative aspect-[16/8] overflow-hidden rounded-[14px] bg-black/5">
@@ -98,24 +98,24 @@ export function CheckoutCard({
               )}
             </div>
             <div>
-              <h1 className="text-[26px] font-medium leading-tight tracking-[-.045em]">
+              <h1 className="serif text-[30px] leading-[.95] tracking-[-.035em] md:text-[34px]">
                 {workshop.title}
               </h1>
-              <p className="mt-2 text-[14px] text-black/45">
+              <p className="mt-3 text-[13px] text-black/50">
                 {formatDuration(workshop.durationMinutes)} · {quantity} participant
                 {quantity > 1 ? "s" : ""}
               </p>
             </div>
-            <p className="text-[26px] font-semibold tracking-[-.04em]">
+            <p className="text-[28px] font-semibold tracking-[-.045em] md:text-[30px]">
               {inr(total)}
             </p>
           </div>
           <div className="grid gap-6 lg:grid-cols-[1fr_390px] lg:items-start">
           <div>
-          <div className="grid gap-x-10 gap-y-5 border-b border-black/10 py-7 text-[14px] md:grid-cols-[190px_1fr]">
-            <p className="text-black/45">Booking date</p>
+          <div className="grid gap-x-10 gap-y-5 border-b border-black/10 py-6 text-[14px] md:grid-cols-[190px_1fr]">
+            <p className="text-[12px] font-medium uppercase tracking-[.12em] text-black/45">Booking date</p>
             <p className="font-semibold md:text-right">{bookingDate}</p>
-            <p className="text-black/45">Location</p>
+            <p className="text-[12px] font-medium uppercase tracking-[.12em] text-black/45">Location</p>
             <div className="md:text-right">
               <p className="font-semibold">
                 {workshop.venue}, {workshop.address}
@@ -131,9 +131,9 @@ export function CheckoutCard({
                 </a>
               )}
             </div>
-            <p className="text-black/45">Time</p>
+            <p className="text-[12px] font-medium uppercase tracking-[.12em] text-black/45">Time</p>
             <p className="font-semibold md:text-right">{bookingTime}</p>
-            <p className="text-black/45">Package</p>
+            <p className="text-[12px] font-medium uppercase tracking-[.12em] text-black/45">Booking type</p>
             <p className="font-semibold md:text-right">
               {recommendationPackage?.name || "Workshop booking"} · {quantity} participant{quantity > 1 ? "s" : ""}
             </p>
@@ -172,7 +172,7 @@ export function CheckoutCard({
           <div className="mt-7 rounded-[18px] border border-black/10 p-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-[20px] font-semibold">Total amount</h2>
+              <h2 className="serif text-[25px] leading-none">Your total</h2>
                 <p className="mt-2 text-[11px] text-black/45">
                   Includes {inr(fees)} booking fee
                 </p>
@@ -208,7 +208,7 @@ export function CheckoutCard({
             </div>
             <div>
               <p className="text-[9px] font-semibold uppercase tracking-[.16em] text-[#137D80]">Pay by UPI</p>
-              <h2 className="mt-2 text-[20px] font-semibold tracking-[-.03em]">Scan to pay {inr(total)}</h2>
+              <h2 className="serif mt-2 text-[25px] leading-none tracking-[-.02em]">Pay {inr(total)} by UPI</h2>
               <p className="mt-2 text-[12px] leading-relaxed text-black/55">
                 Scan the QR using any UPI app. When you continue to WhatsApp, attach your payment screenshot to the same message so our team can confirm the booking.
               </p>
@@ -221,13 +221,13 @@ export function CheckoutCard({
           >
             <div>
               <p className="text-[9px] font-semibold uppercase tracking-[.16em] text-black/40">
-                Booking contact
+                Your details
               </p>
-              <h2 className="mt-2 text-[22px] font-semibold tracking-[-.04em]">
-                Tell us about you
+              <h2 className="serif mt-2 text-[27px] leading-none tracking-[-.03em]">
+                Finish your booking
               </h2>
               <p className="mt-1 text-[10px] text-black/45">
-              These details will be included in your WhatsApp booking request.
+                We’ll include these details in your WhatsApp request.
               </p>
             </div>
             <p className="mt-5 rounded-xl border border-dashed border-[#137D80]/35 bg-white px-4 py-3 text-[11px] leading-relaxed text-black/60">
@@ -309,7 +309,7 @@ function CustomerField({
   name: string;
 }) {
   return (
-    <label className="text-[10px] font-semibold">
+    <label className="text-[11px] font-semibold tracking-[-.01em]">
       {label}
       <input
         required
@@ -319,7 +319,7 @@ function CustomerField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         autoComplete={autoComplete}
-        className="mt-2 h-12 w-full rounded-xl border border-black/15 bg-white px-4 text-[12px] outline-none focus:border-black"
+        className="mt-2 h-12 w-full rounded-xl border border-black/15 bg-white px-4 text-[13px] outline-none focus:border-black"
       />
     </label>
   );
