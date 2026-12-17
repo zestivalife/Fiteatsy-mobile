@@ -107,6 +107,8 @@ export function CheckoutCard({
               {inr(total)}
             </p>
           </div>
+          <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-start">
+          <div>
           <div className="grid gap-x-10 gap-y-5 border-b border-black/10 py-7 text-[14px] md:grid-cols-[190px_1fr]">
             <p className="text-black/45">Booking date</p>
             <p className="font-semibold md:text-right">{bookingDate}</p>
@@ -189,6 +191,8 @@ export function CheckoutCard({
               </div>
             </details>
           </div>
+          </div>
+          <div>
           <div className="mt-6 grid gap-5 rounded-[18px] border border-[#39C9C3]/30 bg-[#f4fbfa] p-5 md:grid-cols-[180px_1fr] md:items-center">
             <div className="mx-auto w-[170px] overflow-hidden rounded-xl bg-white p-2 shadow-sm">
               <Image
@@ -277,6 +281,8 @@ export function CheckoutCard({
           <p className="mt-4 text-center text-[10px] text-black/45">
             Your booking details will be prepared for +91 97620 06688
           </p>
+          </div>
+          </div>
         </section>
       </div>
     </main>
