@@ -49,7 +49,7 @@ const durationChoices: Choice<DurationPreference>[] = [
   { label: 'Up to 1 month', value: 'one_month', helper: 'Start small and decide later.' },
   { label: 'Around 3 months', value: 'three_months', helper: 'Enough time for habit change.' },
   { label: '6 months+', value: 'six_months_plus', helper: 'Long-term accountability.' },
-  { label: 'Not sure', value: 'not_sure', helper: 'Let Fiteatsy recommend.' }
+  { label: 'Not sure', value: 'not_sure', helper: 'Let Zestiva recommend.' }
 ];
 
 const priorityChoices: Choice<PlanPriority>[] = [
@@ -165,10 +165,10 @@ export const SubscriptionPlansScreen = ({ navigation, route }: Props) => {
       <PageHeader title="Subscriptions" onBack={() => navigation.goBack()} />
 
       <View style={[styles.hero, { backgroundColor: themeMode === 'light' ? '#FFFFFF' : '#0E120F', borderColor: palette.stroke }]}>
-        <Text style={styles.eyebrow}>Fiteatsy subscriptions</Text>
+        <Text style={styles.eyebrow}>Zestiva subscriptions</Text>
         <Text style={[styles.title, { color: palette.textPrimary }]}>Choose support that matches your health journey.</Text>
         <Text style={[styles.body, { color: palette.textSecondary }]}>
-          Plans and entitlements come from the Fiteatsy backend. Premium features unlock only after server-verified payment.
+          Plans and entitlements come from the Zestiva service. Premium features unlock only after server-verified payment.
         </Text>
         {requiredEntitlement ? (
           <View style={[styles.entitlementPill, entitledForRequiredFeature ? styles.entitlementPillActive : null]}>

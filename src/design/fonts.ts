@@ -16,3 +16,15 @@ export const latoFontFamilies = {
   semiBold: 'Lato_600SemiBold',
   bold: 'Lato_700Bold'
 } as const;
+
+/**
+ * Brand-only typography. Baumans is intentionally not part of the application
+ * default text stack: Lato remains the shared UI typeface.
+ */
+export const baumansFontAssets = {
+  Baumans_400Regular: require('../assets/fonts/Baumans-Regular.ttf')
+} as const;
+
+export const baumansFontFamilies = {
+  regular: 'Baumans_400Regular'
+} as const;

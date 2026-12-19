@@ -32,7 +32,7 @@ export const ConsultantBookingScreen = ({ navigation }: Props) => {
 
   const requestCopy = [
     `Hi ${consultant.fullName},`,
-    `I would like to book a Fiteatsy consultation slot for ${selectedWindow}.`,
+    `I would like to book a Zestiva consultation slot for ${selectedWindow}.`,
     `Goal: ${onboarding?.primaryGoal ?? onboarding?.wellnessGoal ?? 'General wellness'}.`,
     'Please confirm the next available appointment.'
   ].join('\n');
@@ -46,7 +46,7 @@ export const ConsultantBookingScreen = ({ navigation }: Props) => {
     }
 
     if (consultant.email) {
-      await Linking.openURL(`mailto:${consultant.email}?subject=${encodeURIComponent('Fiteatsy consultation booking request')}&body=${encodeURIComponent(requestCopy)}`);
+      await Linking.openURL(`mailto:${consultant.email}?subject=${encodeURIComponent('Zestiva consultation booking request')}&body=${encodeURIComponent(requestCopy)}`);
       setRequestState('sent');
       return;
     }
@@ -128,7 +128,7 @@ export const ConsultantBookingScreen = ({ navigation }: Props) => {
       >
         <View style={styles.planButtonCopy}>
           <Text style={[styles.planButtonTitle, { color: palette.textPrimary }]}>View recommended plans</Text>
-          <Text style={[styles.planButtonBody, { color: palette.textSecondary }]}>See the best Fiteatsy support option based on your profile and goals.</Text>
+          <Text style={[styles.planButtonBody, { color: palette.textSecondary }]}>See the best Zestiva support option based on your profile and goals.</Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color={palette.textPrimary} />
       </Pressable>

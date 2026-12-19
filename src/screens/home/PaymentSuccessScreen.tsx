@@ -54,7 +54,7 @@ export const PaymentSuccessScreen = ({ navigation, route }: Props) => {
           <PrimaryButton title="Retry confirmation" onPress={() => { void loadSubscription(); }} />
         </> : subscription?.status === 'ACTIVE' || subscription?.status === 'EXPIRING_SOON' ? <>
           <Text style={[styles.title, { color: palette.textPrimary }]}>You’re all set</Text>
-          <Text style={[styles.body, { color: palette.textSecondary }]}>Your Fiteatsy subscription is active and premium access follows your account.</Text>
+          <Text style={[styles.body, { color: palette.textSecondary }]}>Your Zestiva subscription is active and premium access follows your account.</Text>
           <Text style={[styles.detail, { color: palette.textPrimary }]}>{subscription.subscription?.planName}</Text>
           {priceBreakup ? <View style={styles.breakup}>
             <Text style={[styles.breakupText, { color: palette.textSecondary }]}>Plan price {formatMinorPrice(priceBreakup.baseAmountMinor)}</Text>

@@ -74,7 +74,7 @@ test('FITEATSY_CANONICAL_CLIENT_DATA_CONTRACT: release surfaces retain canonical
   expect(medicationService).toMatch(/Asia\/Kolkata/);
   expect(navigation).toMatch(/FoodPreferences/);
   expect(navigation).toMatch(/OnboardingAssessment/);
-  expect(splash).toContain('fiteatsy-logo.svg');
+  expect(splash).toContain('ZestivaWordmark');
   expect(splash).not.toContain('expo-video');
   expect(splash).not.toMatch(/\.mp4/);
 });

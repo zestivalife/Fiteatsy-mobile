@@ -34,7 +34,7 @@ export const PrivacyConsentScreen = ({ navigation }: Props) => {
 
   return <Screen scroll>
     <ProfileHeader navigation={navigation} title="Privacy & Consent" />
-    <Text style={[styles.copy, { color: palette.textMuted }]}>You decide which assigned professional can access your FitEatsy information. Assignment alone never grants access.</Text>
+    <Text style={[styles.copy, { color: palette.textMuted }]}>You decide which assigned professional can access your Zestiva information. Assignment alone never grants access.</Text>
     <ProfileSection>
       <ProfileRow icon="heart-outline" color="#2FD36B" title="Health Data Access" subtitle="Review platform permissions and connection status" onPress={() => navigation.navigate('ConnectedHealth')} />
       <ProfileRow icon="phone-portrait-outline" color="#35B8D0" title={Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'} subtitle={Platform.OS === 'ios' ? 'Review read-only access on this iPhone' : 'Review Health Connect availability and read-only access'} onPress={() => navigation.navigate('ConnectedHealth')} />

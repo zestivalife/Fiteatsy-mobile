@@ -66,7 +66,7 @@ export const ConnectedHealthScreen = ({ navigation }: Props) => {
     <View style={[styles.notice, { borderColor: palette.stroke }]}>
       <Ionicons name="information-circle-outline" size={17} color={palette.blue} />
       <Text style={[styles.meta, { color: palette.textMuted, flex: 1 }]}>
-        {androidGuidance ? 'Returning to Fiteatsy rechecks Health Connect automatically. No health data is read until access is granted.' : 'Fiteatsy reads only health metrics you authorise. Availability depends on this device and operating system.'}
+        {androidGuidance ? 'Returning to Zestiva rechecks Health Connect automatically. No health data is read until access is granted.' : 'Zestiva reads only health metrics you authorise. Availability depends on this device and operating system.'}
       </Text>
     </View>
   </Screen>;

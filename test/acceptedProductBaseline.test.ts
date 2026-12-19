@@ -49,7 +49,7 @@ describe('FITEATSY accepted product baseline regression contracts', () => {
     const splash = read('src/screens/auth/SplashScreen.tsx');
     const config = JSON.parse(read('app.json'));
 
-    expect(splash).toContain('fiteatsy-logo.svg');
+    expect(splash).toContain('ZestivaWordmark');
     expect(splash).not.toContain('expo-video');
     expect(splash).not.toContain('.mp4');
     expect(splash).toContain('SPLASH_MIN_DURATION_MS = 1_200');

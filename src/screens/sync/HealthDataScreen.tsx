@@ -214,7 +214,7 @@ export const HealthDataScreen = ({ navigation, route }: Props) => {
             <Ionicons name={Platform.OS === 'ios' ? 'heart' : 'fitness'} size={30} color={palette.blue} />
           </View>
           <Text style={[styles.connectTitle, { color: palette.textPrimary }]}>{androidHealthConnectGuidance?.title ?? `${health.sourceName} is not connected`}</Text>
-          <Text style={[styles.connectBody, { color: palette.textSecondary }]}>{androidHealthConnectGuidance?.body ?? 'Tap Sync to choose the health records you want to share. Fiteatsy only requests read access.'}</Text>
+          <Text style={[styles.connectBody, { color: palette.textSecondary }]}>{androidHealthConnectGuidance?.body ?? 'Tap Sync to choose the health records you want to share. Zestiva only requests read access.'}</Text>
           {!androidHealthConnectGuidance && health.message ? <Text style={[styles.connectError, { color: palette.textSecondary }]}>{health.message}</Text> : null}
         </View>
       ) : loading ? (

@@ -11,7 +11,7 @@ import {
   Exo_600SemiBold,
   Exo_700Bold
 } from '@expo-google-fonts/exo';
-import { latoFontAssets, latoFontFamilies } from './src/design/fonts';
+import { baumansFontAssets, latoFontAssets, latoFontFamilies } from './src/design/fonts';
 import { AppNavigation } from './src/navigation/AppNavigation';
 import { AppProvider, useAppContext } from './src/state/AppContext';
 import { getThemeColors } from './src/design/tokens';
@@ -82,6 +82,7 @@ export default function App() {
     Exo_500Medium,
     Exo_600SemiBold,
     Exo_700Bold,
+    ...baumansFontAssets,
     ...latoFontAssets,
     ...Ionicons.font,
     ...MaterialCommunityIcons.font

@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
-import FiteatsyLogo from '../../assets/brand/fiteatsy-logo.svg';
+import { ZestivaWordmark } from '../../components/ZestivaWordmark';
 import { RootStackParamList } from '../../navigation/types';
 import { useAppContext } from '../../state/AppContext';
 import { clearOnboardingRuntimeProgress, getOnboardingRuntimeProgress } from '../../services/onboardingRuntimeProgress';
@@ -26,11 +26,10 @@ export const SplashScreen = ({ navigation }: Props) => {
   const { width, height } = useWindowDimensions();
   const [exitRequested, setExitRequested] = useState(false);
   const [forceExit, setForceExit] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const navigated = useRef(false);
   const screenOpacity = useRef(new Animated.Value(1)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
-  const logoTranslateY = useRef(new Animated.Value(8)).current;
-  const logoScale = useRef(new Animated.Value(0.97)).current;
 
   const requestExit = useCallback((forced = false) => {
     if (forced) setForceExit(true);
@@ -125,26 +124,13 @@ export const SplashScreen = ({ navigation }: Props) => {
     let mounted = true;
     AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
       if (!mounted) return;
-      Animated.parallel([
-        Animated.timing(logoOpacity, {
-          toValue: 1,
-          duration: reduceMotion ? 320 : LOGO_ANIMATION_DURATION,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true
-        }),
-        Animated.timing(logoTranslateY, {
-          toValue: 0,
-          duration: reduceMotion ? 0 : LOGO_ANIMATION_DURATION,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true
-        }),
-        Animated.timing(logoScale, {
-          toValue: 1,
-          duration: reduceMotion ? 0 : LOGO_ANIMATION_DURATION,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true
-        })
-      ]).start();
+      setReducedMotion(reduceMotion);
+      Animated.timing(logoOpacity, {
+        toValue: 1,
+        duration: reduceMotion ? 320 : LOGO_ANIMATION_DURATION,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true
+      }).start();
     });
 
     const minimumDurationTimer = setTimeout(() => requestExit(false), SPLASH_MIN_DURATION_MS);
@@ -155,11 +141,9 @@ export const SplashScreen = ({ navigation }: Props) => {
       clearTimeout(minimumDurationTimer);
       clearTimeout(maximumDurationTimer);
       logoOpacity.stopAnimation();
-      logoTranslateY.stopAnimation();
-      logoScale.stopAnimation();
       screenOpacity.stopAnimation();
     };
-  }, [logoOpacity, logoScale, logoTranslateY, requestExit, screenOpacity]);
+  }, [logoOpacity, requestExit, screenOpacity]);
 
   useEffect(() => {
     if (!exitRequested || navigated.current || (!bootstrapped && !forceExit)) return;
@@ -180,12 +164,11 @@ export const SplashScreen = ({ navigation }: Props) => {
           {
             top: logoTop,
             width: logoWidth,
-            opacity: logoOpacity,
-            transform: [{ translateY: logoTranslateY }, { scale: logoScale }]
+            opacity: logoOpacity
           }
         ]}
       >
-        <FiteatsyLogo width="100%" height="100%" preserveAspectRatio="xMidYMid meet" />
+        <ZestivaWordmark width={logoWidth} reducedMotion={reducedMotion} />
       </Animated.View>
     </Animated.View>
   );
@@ -200,6 +183,6 @@ const styles = StyleSheet.create({
   logo: {
     position: 'absolute',
     alignSelf: 'center',
-    aspectRatio: 1731 / 462
+    aspectRatio: 360 / 108
   }
 });

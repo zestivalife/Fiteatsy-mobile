@@ -1244,7 +1244,7 @@ export const TrackerScreen = () => {
   const [compareYesterday, setCompareYesterday] = useState(false);
   const [trackerInsightsLoading, setTrackerInsightsLoading] = useState(false);
   const [trackerInsights, setTrackerInsights] = useState<TrackerSectionImprovementResult>({
-    summary: "Fiteatsy is preparing personalized guidance for today's tracker values.",
+    summary: "Zestiva is preparing personalized guidance for today's tracker values.",
     suggestions: [
       'Keep one steady routine around meals, sleep, and movement today.',
       'Review recovery direction and keep one consistency anchor for tomorrow.',

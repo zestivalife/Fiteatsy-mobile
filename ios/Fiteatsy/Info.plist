@@ -7,7 +7,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>Fiteatsy</string>
+    <string>Zestiva</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -47,13 +47,13 @@
       <true/>
     </dict>
     <key>NSCameraUsageDescription</key>
-    <string>Allow Fiteatsy to use your camera to capture health reports.</string>
+    <string>Allow Zestiva to use your camera to capture health reports.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your microphone</string>
+    <string>Allow Zestiva to access your microphone.</string>
     <key>NSHealthShareUsageDescription</key>
-    <string>Fiteatsy reads health data you choose to share to provide activity, sleep, heart, recovery, and wellness insights.</string>
+    <string>Zestiva reads health data you choose to share to provide activity, sleep, heart, recovery, and wellness insights.</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>Allow Fiteatsy to access your photos for health report upload.</string>
+    <string>Allow Zestiva to access your photos for health report upload.</string>
     <key>RCTNewArchEnabled</key>
     <true/>
     <key>UILaunchStoryboardName</key>

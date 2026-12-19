@@ -6,6 +6,10 @@ const source = fs.readFileSync(
   path.join(process.cwd(), 'src/screens/auth/SplashScreen.tsx'),
   'utf8'
 );
+const wordmark = fs.readFileSync(
+  path.join(process.cwd(), 'src/components/ZestivaWordmark.tsx'),
+  'utf8'
+);
 const appConfig = JSON.parse(
   fs.readFileSync(path.join(process.cwd(), 'app.json'), 'utf8')
 );
@@ -50,8 +54,8 @@ const podfileLock = fs.readFileSync(
 );
 
 describe('bounded static app intro contract', () => {
-  it('uses the supplied SVG without activating a native video decoder', () => {
-    expect(source).toContain("fiteatsy-logo.svg");
+  it('uses the type-rendered Zestiva wordmark without activating a native video decoder', () => {
+    expect(source).toContain('ZestivaWordmark');
     expect(source).not.toContain('expo-video');
     expect(source).not.toContain('VideoView');
     expect(source).not.toContain('.mp4');
@@ -79,7 +83,7 @@ describe('bounded static app intro contract', () => {
     expect(source).not.toContain("navigation.replace('HealthData'");
   });
 
-  it('keeps the native bootstrap unbranded and black before video playback', () => {
+  it('keeps the native bootstrap unbranded and black before JavaScript branding', () => {
     expect(appConfig.expo.splash).toEqual({
       resizeMode: 'contain',
       backgroundColor: '#000000'
@@ -114,13 +118,22 @@ describe('bounded static app intro contract', () => {
     }
   });
 
-  it('protects the current official logo by deterministic content hash', () => {
-    const logo = fs.readFileSync(
-      path.join(process.cwd(), 'src/assets/brand/fiteatsy-logo.svg')
+  it('uses one local, animated pastel gradient across the stationary Zestiva LIFE wordmark', () => {
+    const font = fs.readFileSync(path.join(process.cwd(), 'src/assets/fonts/Baumans-Regular.ttf'));
+    const licence = fs.readFileSync(path.join(process.cwd(), 'src/assets/fonts/Baumans-OFL.txt'), 'utf8');
+    expect(crypto.createHash('sha256').update(font).digest('hex')).toBe(
+      'fc224bf301c1c9204ab89fff5a8962472aea25af01a20223d8fe2aa69d06d6b9'
     );
-    expect(crypto.createHash('sha256').update(logo).digest('hex')).toBe(
-      '59bdffba51d80546750862b5366bde6ec06e6cb9f7b92c19bc99be0a2b7aab0e'
-    );
+    expect(licence).toContain('SIL OPEN FONT LICENSE');
+    expect(wordmark).toContain("id=\"zestivaLifePastelGradient\"");
+    expect(wordmark).toContain('ZESTIVA_GRADIENT_LOOP_MS = 5_000');
+    expect(wordmark).toContain('Animated.loop');
+    expect(wordmark).toContain('animation.stop()');
+    expect(wordmark).toContain('Zestiva');
+    expect(wordmark).toContain('LIFE');
+    for (const color of ['#FFB5C5', '#FFD0B0', '#FFF0B5', '#B9EFD0', '#B8E5FA', '#C5C4FA', '#E6C2F5']) {
+      expect(wordmark).toContain(color);
+    }
   });
 
   it('pins native production builds to the production OTA channel', () => {

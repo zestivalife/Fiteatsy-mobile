@@ -35,7 +35,7 @@ export const runVerifiedSubscriptionCheckout = async ({ plan, source, requiredEn
   if (!response.checkout) throw new Error('Payment provider did not return checkout details.');
   const checkout = response.checkout;
   const payment = await RazorpayCheckout.open({
-    key: checkout.keyId, amount: checkout.amount, currency: checkout.currency, name: 'Fiteatsy',
+    key: checkout.keyId, amount: checkout.amount, currency: checkout.currency, name: 'Zestiva',
     description: checkout.description, order_id: checkout.orderId, prefill: checkout.prefill,
     notes: checkout.notes, theme: { color: '#64D900' }
   }) as RazorpaySuccess;

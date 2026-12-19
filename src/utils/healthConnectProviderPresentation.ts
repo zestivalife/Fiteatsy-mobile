@@ -21,14 +21,14 @@ export const healthConnectProviderGuidance = (
     case 'INSTALL_REQUIRED':
       return {
         title: 'Install Health Connect',
-        body: 'Health Connect is required on this Android device before Fiteatsy can request read-only health access.',
+        body: 'Health Connect is required on this Android device before Zestiva can request read-only health access.',
         actionLabel: 'Install Health Connect',
         action: 'STORE'
       };
     case 'UPDATE_REQUIRED':
       return {
         title: 'Update Health Connect',
-        body: 'Health Connect needs an update before Fiteatsy can request read-only health access.',
+        body: 'Health Connect needs an update before Zestiva can request read-only health access.',
         actionLabel: 'Update Health Connect',
         action: 'STORE'
       };

@@ -23,7 +23,7 @@ export const LeadershipScreen = () => {
       <View style={styles.emptyState}>
         <Ionicons name="people-outline" size={34} color={palette.textSecondary} />
         <Text style={[styles.emptyTitle, { color: palette.textPrimary }]}>Community rankings are not available</Text>
-        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>Fiteatsy will show rankings here only when a verified, consent-aware leaderboard service is enabled. No sample member data is displayed.</Text>
+        <Text style={[styles.subtitle, { color: palette.textSecondary }]}>Zestiva will show rankings here only when a verified, consent-aware leaderboard service is enabled. No sample member data is displayed.</Text>
       </View>
     </Screen>
   );

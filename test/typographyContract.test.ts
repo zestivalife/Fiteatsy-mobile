@@ -43,7 +43,7 @@ const runtimeSourceFiles = (directory: string): string[] => fs.readdirSync(direc
   return /\.(ts|tsx)$/.test(entry.name) ? [target] : [];
 });
 
-describe('Fiteatsy typography contract', () => {
+describe('Zestiva typography contract', () => {
   beforeEach(() => {
     jest.resetModules();
     mockFontState = [false, null];

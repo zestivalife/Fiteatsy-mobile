@@ -58,7 +58,7 @@ export const getApiBaseUrl = () => {
         configuredUrl: fromEnv
       });
     } catch {
-      throw new Error('Fiteatsy API base URL is invalid. Configure EXPO_PUBLIC_API_BASE_URL with a reachable HTTP(S) URL.');
+      throw new Error('Zestiva API base URL is invalid. Configure EXPO_PUBLIC_API_BASE_URL with a reachable HTTP(S) URL.');
     }
   }
 
@@ -69,11 +69,11 @@ export const getApiBaseUrl = () => {
       const isLoopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '::1';
       if (!isLoopback) return fromExtra;
     } catch {
-      throw new Error('Configured Fiteatsy API base URL is invalid.');
+      throw new Error('Configured Zestiva API base URL is invalid.');
     }
   }
 
-  throw new Error('Fiteatsy API base URL is not configured with a reachable HTTP(S) gateway.');
+  throw new Error('Zestiva API base URL is not configured with a reachable HTTP(S) gateway.');
 };
 
 export const apiBaseUrl = getApiBaseUrl();

@@ -1197,7 +1197,7 @@ export const ReportsScreen = () => {
           </View>
           <Text style={[styles.noReportTitle, !isLight && styles.noReportTitleDark]}>Understand your health report</Text>
           <Text style={[styles.noReportCopy, !isLight && styles.noReportCopyDark]}>
-            Upload your blood or diagnostic report and Fiteatsy will organise your biomarkers, highlight important changes and help you understand what deserves attention.
+            Upload your blood or diagnostic report and Zestiva will organise your biomarkers, highlight important changes and help you understand what deserves attention.
           </Text>
           <Pressable accessibilityRole="button" style={styles.noReportUploadButton} onPress={() => setShowUploadSheet(true)}>
             <Text style={styles.noReportUploadText}>Upload Health Report</Text>
@@ -1228,7 +1228,7 @@ export const ReportsScreen = () => {
         <>
       <Card style={[styles.nuetraCard, !isLight && styles.nuetraCardDark]}>
         <View style={styles.nuetraBadge}>
-          <Text style={styles.nuetraBadgeText}>Fiteatsy AI</Text>
+          <Text style={styles.nuetraBadgeText}>Zestiva AI</Text>
         </View>
         <Text style={[styles.nuetraTitle, !isLight && styles.nuetraTitleDark]}>Your health at a glance</Text>
 
@@ -1263,7 +1263,7 @@ export const ReportsScreen = () => {
               : null
           }
         >
-          <Text style={[styles.askNuetra, !isLight && styles.askNuetraDark]}>Ask Fiteatsy anything →</Text>
+          <Text style={[styles.askNuetra, !isLight && styles.askNuetraDark]}>Ask Zestiva anything →</Text>
         </Pressable>
       </Card>
 
@@ -1343,7 +1343,7 @@ export const ReportsScreen = () => {
         <Card style={[styles.detailCard, !isLight && styles.detailCardDark]}>
           <Text style={[styles.detailTitle, !isLight && styles.detailTitleDark]}>Your First Report Is Your Baseline</Text>
           <Text style={[styles.detailEmpty, !isLight && styles.detailEmptyDark]}>
-            Upload a future report and Fiteatsy will compare matching biomarkers using verified units and reference ranges.
+            Upload a future report and Zestiva will compare matching biomarkers using verified units and reference ranges.
           </Text>
         </Card>
       )}
@@ -1362,7 +1362,7 @@ export const ReportsScreen = () => {
                 </Text>
               </View>
               <Text style={[styles.parameterRange, !isLight && styles.parameterRangeDark]}>Range: {parameter.referenceRange}</Text>
-              <Text style={[styles.parameterInsight, !isLight && styles.parameterInsightDark]}>{parameterInsights[parameter.name] ?? 'Fiteatsy is preparing a personalized insight...'}</Text>
+              <Text style={[styles.parameterInsight, !isLight && styles.parameterInsightDark]}>{parameterInsights[parameter.name] ?? 'Zestiva is preparing a personalized insight...'}</Text>
             </View>
           ))
         )}
