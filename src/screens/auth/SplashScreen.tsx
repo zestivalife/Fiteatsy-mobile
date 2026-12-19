@@ -7,8 +7,10 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { ZestivaWordmark } from '../../components/ZestivaWordmark';
+import { baumansFontAssets } from '../../design/fonts';
 import { RootStackParamList } from '../../navigation/types';
 import { useAppContext } from '../../state/AppContext';
 import { clearOnboardingRuntimeProgress, getOnboardingRuntimeProgress } from '../../services/onboardingRuntimeProgress';
@@ -17,16 +19,19 @@ import { traceSessionLifecycle } from '../../services/sessionLifecycleTrace';
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 export const SPLASH_MAX_DURATION_MS = 10_000;
-export const SPLASH_MIN_DURATION_MS = 1_200;
+export const SPLASH_MIN_DURATION_MS = 3_500;
 const EXIT_FADE_DURATION = 320;
 const LOGO_ANIMATION_DURATION = 640;
 
 export const SplashScreen = ({ navigation }: Props) => {
   const { isAuthenticated, bootstrapped, onboardingStatus, onboardingResumeStep, authSession, wearableSetupCompleted } = useAppContext();
+  const [baumansLoaded] = useFonts(baumansFontAssets);
   const { width, height } = useWindowDimensions();
   const [exitRequested, setExitRequested] = useState(false);
   const [forceExit, setForceExit] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [motionPreferenceResolved, setMotionPreferenceResolved] = useState(false);
+  const [minimumDurationElapsed, setMinimumDurationElapsed] = useState(false);
   const navigated = useRef(false);
   const screenOpacity = useRef(new Animated.Value(1)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
@@ -125,31 +130,72 @@ export const SplashScreen = ({ navigation }: Props) => {
     AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
       if (!mounted) return;
       setReducedMotion(reduceMotion);
-      Animated.timing(logoOpacity, {
-        toValue: 1,
-        duration: reduceMotion ? 320 : LOGO_ANIMATION_DURATION,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true
-      }).start();
+      setMotionPreferenceResolved(true);
     });
-
-    const minimumDurationTimer = setTimeout(() => requestExit(false), SPLASH_MIN_DURATION_MS);
-    const maximumDurationTimer = setTimeout(() => requestExit(true), SPLASH_MAX_DURATION_MS);
 
     return () => {
       mounted = false;
-      clearTimeout(minimumDurationTimer);
-      clearTimeout(maximumDurationTimer);
-      logoOpacity.stopAnimation();
-      screenOpacity.stopAnimation();
     };
-  }, [logoOpacity, requestExit, screenOpacity]);
+  }, []);
+
+  const wordmarkReady = baumansLoaded && motionPreferenceResolved;
 
   useEffect(() => {
-    if (!exitRequested || navigated.current || (!bootstrapped && !forceExit)) return;
+    if (!wordmarkReady) return undefined;
+
+    const animation = Animated.timing(logoOpacity, {
+      toValue: 1,
+      duration: reducedMotion ? 320 : LOGO_ANIMATION_DURATION,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true
+    });
+    animation.start();
+
+    return () => {
+      animation.stop();
+      logoOpacity.stopAnimation();
+    };
+  }, [logoOpacity, reducedMotion, wordmarkReady]);
+
+  useEffect(() => {
+    if (!wordmarkReady) return undefined;
+    const minimumDurationTimer = setTimeout(() => {
+      setMinimumDurationElapsed(true);
+      requestExit(false);
+    }, SPLASH_MIN_DURATION_MS);
+
+    return () => {
+      clearTimeout(minimumDurationTimer);
+    };
+  }, [requestExit, wordmarkReady]);
+
+  useEffect(() => {
+    const maximumDurationTimer = setTimeout(() => requestExit(true), SPLASH_MAX_DURATION_MS);
+
+    return () => clearTimeout(maximumDurationTimer);
+  }, [requestExit]);
+
+  useEffect(() => () => screenOpacity.stopAnimation(), [screenOpacity]);
+
+  useEffect(() => {
+    if (
+      !exitRequested ||
+      navigated.current ||
+      (!bootstrapped && !forceExit) ||
+      (wordmarkReady && !minimumDurationElapsed)
+    ) return;
     navigated.current = true;
     void resolveAndNavigate();
-  }, [bootstrapped, exitRequested, forceExit, isAuthenticated, onboardingStatus, resolveAndNavigate]);
+  }, [
+    bootstrapped,
+    exitRequested,
+    forceExit,
+    isAuthenticated,
+    minimumDurationElapsed,
+    onboardingStatus,
+    resolveAndNavigate,
+    wordmarkReady
+  ]);
 
   const logoWidth = Math.min(width * 0.72, 480);
   const logoTop = Math.max(height * 0.16, 96);
@@ -168,7 +214,7 @@ export const SplashScreen = ({ navigation }: Props) => {
           }
         ]}
       >
-        <ZestivaWordmark width={logoWidth} reducedMotion={reducedMotion} />
+        {wordmarkReady ? <ZestivaWordmark width={logoWidth} reducedMotion={reducedMotion} /> : null}
       </Animated.View>
     </Animated.View>
   );

@@ -63,11 +63,15 @@ describe('bounded static app intro contract', () => {
   });
 
   it('enforces minimum display, timeout fallback, cleanup, and reduced motion', () => {
-    expect(source).toContain('SPLASH_MIN_DURATION_MS = 1_200');
+    expect(source).toContain('SPLASH_MIN_DURATION_MS = 3_500');
     expect(source).toContain('SPLASH_MAX_DURATION_MS = 10_000');
     expect(source).toContain('AccessibilityInfo.isReduceMotionEnabled()');
     expect(source).toContain('clearTimeout(minimumDurationTimer)');
     expect(source).toContain('clearTimeout(maximumDurationTimer)');
+    expect(source).toContain('const [baumansLoaded] = useFonts(baumansFontAssets);');
+    expect(source).toContain('const wordmarkReady = baumansLoaded && motionPreferenceResolved;');
+    expect(source).toContain('if (!wordmarkReady) return undefined;');
+    expect(source).toContain('{wordmarkReady ? <ZestivaWordmark');
   });
 
   it('preserves every canonical post-startup route', () => {
@@ -129,11 +133,24 @@ describe('bounded static app intro contract', () => {
     expect(wordmark).toContain('ZESTIVA_GRADIENT_LOOP_MS = 5_000');
     expect(wordmark).toContain('Animated.loop');
     expect(wordmark).toContain('animation.stop()');
+    expect(wordmark).toContain('fontFamily={baumansFontFamilies.regular}');
     expect(wordmark).toContain('Zestiva');
     expect(wordmark).toContain('LIFE');
     for (const color of ['#FFB5C5', '#FFD0B0', '#FFF0B5', '#B9EFD0', '#B8E5FA', '#C5C4FA', '#E6C2F5']) {
       expect(wordmark).toContain(color);
     }
+  });
+
+  it('starts the minimum visible duration only after Baumans is ready', () => {
+    const minimumDurationEffect = source.slice(
+      source.indexOf('useEffect(() => {\n    if (!wordmarkReady) return undefined;'),
+      source.indexOf('useEffect(() => {\n    const maximumDurationTimer')
+    );
+
+    expect(minimumDurationEffect).toContain('setMinimumDurationElapsed(true);');
+    expect(minimumDurationEffect).toContain('requestExit(false);');
+    expect(minimumDurationEffect).toContain('clearTimeout(minimumDurationTimer)');
+    expect(minimumDurationEffect).not.toContain('maximumDurationTimer');
   });
 
   it('pins native production builds to the production OTA channel', () => {

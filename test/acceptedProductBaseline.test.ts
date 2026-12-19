@@ -52,7 +52,7 @@ describe('FITEATSY accepted product baseline regression contracts', () => {
     expect(splash).toContain('ZestivaWordmark');
     expect(splash).not.toContain('expo-video');
     expect(splash).not.toContain('.mp4');
-    expect(splash).toContain('SPLASH_MIN_DURATION_MS = 1_200');
+    expect(splash).toContain('SPLASH_MIN_DURATION_MS = 3_500');
     expect(splash).toContain('SPLASH_MAX_DURATION_MS = 10_000');
     expect(config.expo.runtimeVersion).toBe('1.0.0-native-20260825-health-connect-d2');
   });
