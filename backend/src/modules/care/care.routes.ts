@@ -13,6 +13,10 @@ const rangeQuery = z.object({
   healthDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 });
 const connectionId = z.string().uuid();
+const messageHistoryQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(30),
+  before: z.string().uuid().optional()
+});
 const messageSchema = z.object({
   connectionId,
   text: z.string().min(1).max(1_000),
@@ -50,13 +54,14 @@ const toCareMessageBundle = (value: Record<string, unknown>) => ({
   conversation: typeof value.conversation_id === 'string' ? { id: value.conversation_id } : null,
   messages: Array.isArray(value.messages) ? value.messages.map((item) => toCareMessage((item ?? {}) as RemoteCareMessage)) : [],
   unread_count: typeof value.unread_count === 'number' ? value.unread_count : 0,
-  client_quota: value.client_quota && typeof value.client_quota === 'object' ? value.client_quota : null
+  client_quota: value.client_quota && typeof value.client_quota === 'object' ? value.client_quota : null,
+  page: value.page && typeof value.page === 'object' ? value.page : null
 });
 const toCareTemplates = (value: Record<string, unknown>) => ({
   items: Array.isArray(value.items) ? value.items.flatMap((item) => {
     const template = item && typeof item === 'object' ? item as Record<string, unknown> : null;
     return template && typeof template.id === 'string' && typeof template.label === 'string' && typeof template.body === 'string'
-      ? [{ id: template.id, label: template.label, body: template.body }]
+      ? [{ id: template.id, label: template.label, body: template.body, ...(typeof template.category === 'string' ? { category: template.category } : {}), ...(typeof template.version === 'string' ? { version: template.version } : {}) }]
       : [];
   }) : []
 });
@@ -107,9 +112,12 @@ careRouter.get('/messages/:connectionId/templates', async (req, res, next) => {
 
 careRouter.get('/messages/:connectionId', async (req, res, next) => {
   const parsed = connectionId.safeParse(req.params.connectionId);
-  if (!parsed.success) return res.status(400).json({ error: 'INVALID_CARE_CONNECTION' });
+  const query = messageHistoryQuery.safeParse(req.query);
+  if (!parsed.success || !query.success) return res.status(400).json({ error: 'INVALID_CARE_MESSAGE_HISTORY' });
   try {
-    const data = await requestExternalConsultantApi<Record<string, unknown>>(getAuthenticatedAccount(req), `/api/v1/fiteatsy-connections/${encodeURIComponent(parsed.data)}/care-messages`);
+    const search = new URLSearchParams({ limit: String(query.data.limit) });
+    if (query.data.before) search.set('before', query.data.before);
+    const data = await requestExternalConsultantApi<Record<string, unknown>>(getAuthenticatedAccount(req), `/api/v1/fiteatsy-connections/${encodeURIComponent(parsed.data)}/care-messages?${search.toString()}`);
     return res.status(200).json(toCareMessageBundle(data));
   } catch (error) { return handleExternalError(res, next, error); }
 });

@@ -1,3 +1,4 @@
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import { TrackerTab } from '../services/trackerAnalysisService';
 import { ReportParameter } from '../services/nuetraService';
 
@@ -18,7 +19,7 @@ export type RootStackParamList = {
   ChangePin: { force?: boolean; mode?: 'setup' | 'change' } | undefined;
   HealthData: { entryContext?: 'ONBOARDING' | 'HOME' | 'SETTINGS'; autoSync?: boolean } | undefined;
   HealthMetricDetail: { metricKey: string };
-  Main: undefined;
+  Main: NavigatorScreenParams<MainTabParamList> | undefined;
   FocusSession: undefined;
   BreathingSession: undefined;
   MovementSession: undefined;

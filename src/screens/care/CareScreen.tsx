@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -7,7 +7,7 @@ import { Screen } from '../../components/Screen';
 import { Card } from '../../components/Card';
 import { getThemeColors, radius, spacing, typography } from '../../design/tokens';
 import type { RootStackParamList } from '../../navigation/types';
-import { CARE_PERIODS, type CareCalculation, type CareEvidence, type CareInsight, type CareNextAction, type CareOverview, type CarePeriod, getCareOverview, getCareUnreadCount, listCareMessageRecipients } from '../../services/careService';
+import { CARE_PERIODS, type CareCalculation, type CareEvidence, type CareInsight, type CareMessageRecipient, type CareNextAction, type CareOverview, type CarePeriod, getCareOverview, getCareUnreadCount, listCareMessageRecipients } from '../../services/careService';
 import { getMySubscription, type FoundationSubscription } from '../../services/subscriptionService';
 import { ApiClientError } from '../../services/apiClient';
 import { useAppContext } from '../../state/AppContext';
@@ -54,13 +54,21 @@ export const CareScreen = () => {
   const [period, setPeriod] = useState<CarePeriod>(7);
   const [overview, setOverview] = useState<CareOverview | null>(null);
   const [subscription, setSubscription] = useState<FoundationSubscription | null>(null);
-  const [hasMessageRecipient, setHasMessageRecipient] = useState(false);
+  const [messageRecipient, setMessageRecipient] = useState<CareMessageRecipient | null>(null);
   const [careUnreadCount, setCareUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestGenerationRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const load = useCallback(async (isRefresh = false) => {
+    const requestGeneration = ++requestGenerationRef.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
@@ -71,13 +79,16 @@ export const CareScreen = () => {
         listCareMessageRecipients().catch(() => ({ items: [] })),
         getCareUnreadCount().catch(() => ({ unreadCount: 0 }))
       ]);
+      if (!mountedRef.current || requestGeneration !== requestGenerationRef.current) return;
       setOverview(careResponse.item);
       setSubscription(subscriptionResponse);
-      setHasMessageRecipient(recipientsResponse.items.length > 0);
+      setMessageRecipient(recipientsResponse.items[0] ?? null);
       setCareUnreadCount(unreadResponse.unreadCount);
     } catch (loadError) {
+      if (!mountedRef.current || requestGeneration !== requestGenerationRef.current) return;
       setError(loadError instanceof ApiClientError ? loadError.message : 'Care information could not be loaded right now.');
     } finally {
+      if (!mountedRef.current || requestGeneration !== requestGenerationRef.current) return;
       setLoading(false);
       setRefreshing(false);
     }
@@ -96,6 +107,14 @@ export const CareScreen = () => {
   const scoreInsights = overview?.insights.filter((insight) => ['recovery', 'activity', 'sleep', 'calm', 'mind', 'nutrition'].includes(insight.domain)) ?? [];
   const attentionInsights = overview?.insights.filter((insight) => insight.state !== 'AVAILABLE') ?? [];
   const recoveryTrend = overview?.trends.find((trend) => trend.scoreType === 'recovery')?.values ?? [];
+  const subscriptionIsActive = subscription?.status === 'ACTIVE' || subscription?.status === 'EXPIRING_SOON';
+  const supportState = messageRecipient
+    ? 'CONNECTED'
+    : subscriptionIsActive
+      ? 'AWAITING_ASSIGNMENT'
+      : subscription
+        ? 'CHOOSE_PLAN'
+        : 'LOOKUP_UNAVAILABLE';
 
   const openEvidence = (evidence: CareEvidence) => navigation.navigate('CareEvidenceDetail', { evidenceId: evidence.id });
   const openInsight = (insight: CareInsight) => {
@@ -108,6 +127,7 @@ export const CareScreen = () => {
     else if (action.destination === 'ASSESSMENT') navigation.navigate('Pss10Assessment', { mode: 'intro' });
     else if (action.destination === 'CARE_MESSAGES') navigation.navigate('CareMessages', {});
     else if (action.destination === 'REPORTS') navigation.navigate('Reports');
+    else if (action.destination === 'NUTRITION') navigation.navigate('Main', { screen: 'Nutrition' });
     else navigation.navigate('Main');
   };
 
@@ -238,11 +258,17 @@ export const CareScreen = () => {
         </Card>
 
         <Card>
-          <View style={styles.sectionHeading}><View><Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Professional support</Text><Text style={[styles.sectionCaption, { color: palette.textMuted }]}>{subscription?.status === 'ACTIVE' ? 'Your subscription is active.' : 'Subscription status comes from your account.'}</Text></View><Ionicons name="people-outline" color="#A9F75A" size={22} /></View>
+          <View style={styles.sectionHeading}><View><Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Professional support</Text><Text style={[styles.sectionCaption, { color: palette.textMuted }]}>{supportState === 'CONNECTED' ? 'Your active professional connection is available.' : supportState === 'AWAITING_ASSIGNMENT' ? 'Your subscription is active while professional assignment is pending.' : supportState === 'CHOOSE_PLAN' ? 'Choose a plan to access professional support.' : 'Subscription status could not be confirmed. Try again when you are connected.'}</Text></View><Ionicons name="people-outline" color="#A9F75A" size={22} /></View>
+          {messageRecipient ? <View style={styles.professionalIdentity}>{messageRecipient.consultant?.profile_photo_url ? <Image source={{ uri: messageRecipient.consultant.profile_photo_url }} style={styles.professionalPhoto} accessibilityLabel={`${messageRecipient.consultant.display_name ?? 'Professional'} profile photo`} /> : <View style={styles.professionalPhotoFallback}><Ionicons name="person-outline" color="#A9F75A" size={18} /></View>}<View style={styles.professionalCopy}><Text style={[styles.professionalName, { color: palette.textPrimary }]}>{messageRecipient.consultant?.display_name?.trim() || 'Connected professional'}</Text>{messageRecipient.consultant?.headline?.trim() ? <Text style={[styles.sectionCaption, { color: palette.textMuted }]}>{messageRecipient.consultant.headline}</Text> : null}</View></View> : null}
           <View style={styles.supportActions}>
-            <Action label="My plan" icon="card-outline" palette={palette} onPress={() => navigation.navigate('SubscriptionPlans', { source: 'subscription_management' })} />
-            <Action label="Book support" icon="calendar-outline" palette={palette} onPress={() => navigation.navigate('ConsultantBooking')} />
-            {hasMessageRecipient ? <Action label={careUnreadCount ? `Message professional · ${careUnreadCount} unread` : 'Message professional'} icon="chatbubble-ellipses-outline" palette={palette} onPress={() => navigation.navigate('CareMessages', {})} /> : null}
+            {supportState === 'CONNECTED' ? <>
+              <Action label="View consultant" icon="person-outline" palette={palette} onPress={() => navigation.navigate('MyConsultants')} />
+              <Action label="Book consultation" icon="calendar-outline" palette={palette} onPress={() => navigation.navigate('ConsultantBooking')} />
+              <Action label={careUnreadCount ? `Messages · ${careUnreadCount} unread` : 'Open messages'} icon="chatbubble-ellipses-outline" palette={palette} onPress={() => navigation.navigate('CareMessages', {})} />
+            </> : null}
+            {supportState === 'AWAITING_ASSIGNMENT' ? <Action label="View subscription" icon="card-outline" palette={palette} onPress={() => navigation.navigate('MySubscription')} /> : null}
+            {supportState === 'CHOOSE_PLAN' ? <Action label="Choose plan" icon="card-outline" palette={palette} onPress={() => navigation.navigate('SubscriptionPlans', { source: 'subscription_management' })} /> : null}
+            {supportState === 'LOOKUP_UNAVAILABLE' ? <Action label="Retry support lookup" icon="refresh-outline" palette={palette} onPress={() => void load(true)} /> : null}
           </View>
         </Card>
       </> : null}
@@ -282,6 +308,6 @@ const styles = StyleSheet.create({
   calculationList: { gap: spacing.xs }, calculationCard: { borderWidth: 1, borderRadius: radius.md, padding: spacing.sm, gap: 5 }, calculationHeader: { flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between', alignItems: 'flex-start' }, calculationCopy: { flex: 1 }, calculationTitle: { ...typography.bodyStrong }, calculationValue: { ...typography.bodyStrong, textAlign: 'right', maxWidth: '46%' }, calculationComparison: { ...typography.caption }, calculationLimitation: { ...typography.caption }, contextRow: { borderTopWidth: 1, paddingTop: spacing.sm, marginTop: spacing.sm, gap: 3 }, contextTitle: { ...typography.bodyStrong }, contextDetail: { ...typography.caption },
   trendRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, overflow: 'hidden' }, trendItem: { flex: 1, minWidth: 28, alignItems: 'center', gap: 5 }, trendDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#30363D' }, trendValue: { ...typography.badge }, trendDay: { ...typography.caption, fontSize: 10 },
   attentionCard: { borderColor: '#C3B6FF', gap: 8 }, attentionText: { ...typography.body }, timelineItem: { flexDirection: 'row', gap: spacing.sm, borderTopWidth: 1, paddingTop: spacing.sm, marginTop: spacing.sm }, timelineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#A9F75A', marginTop: 5 }, timelineCopy: { flex: 1 }, timelineTitle: { ...typography.bodyStrong },
-  supportActions: { gap: spacing.xs }, action: { borderWidth: 1, borderRadius: radius.md, minHeight: 50, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, actionCopy: { flex: 1 }, actionText: { ...typography.bodyStrong, flex: 1 },
+  supportActions: { gap: spacing.xs }, professionalIdentity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, professionalPhoto: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#172010' }, professionalPhotoFallback: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#172010', alignItems: 'center', justifyContent: 'center' }, professionalCopy: { flex: 1, gap: 2 }, professionalName: { ...typography.bodyStrong }, action: { borderWidth: 1, borderRadius: radius.md, minHeight: 50, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, actionCopy: { flex: 1 }, actionText: { ...typography.bodyStrong, flex: 1 },
   empty: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', paddingVertical: spacing.xs }, emptyCopy: { flex: 1, gap: 3 }, emptyTitle: { ...typography.bodyStrong, color: '#FFFFFF' }, emptyDetail: { ...typography.caption, color: '#98A1AA' }, retry: { alignSelf: 'flex-start', paddingVertical: spacing.xs }, retryText: { ...typography.bodyStrong, color: '#A9F75A' }
 });

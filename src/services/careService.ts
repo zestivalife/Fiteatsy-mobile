@@ -103,13 +103,14 @@ export type CareMessage = {
   template_id?: string | null;
 };
 
-export type CareMessageTemplate = { id: string; label: string; body: string };
+export type CareMessageTemplate = { id: string; label: string; body: string; category?: string; version?: string };
 
 export type CareMessageBundle = {
   conversation: { id: string; connection_id?: string } | null;
   messages: CareMessage[];
   unread_count: number;
-  client_quota: { limit: number; used: number; remaining: number; day: string } | null;
+  client_quota: { limit: number; used: number; remaining: number; day: string; next_reset_at?: string | null } | null;
+  page: { limit: number; next_cursor: string | null; has_more: boolean } | null;
 };
 
 const query = (period: CarePeriod, healthDay?: string) => {
@@ -127,8 +128,14 @@ export const getCareEvidence = (evidenceId: string, healthDay?: string) =>
 export const listCareMessageRecipients = () =>
   apiFetch<{ items: CareMessageRecipient[] }>('/v1/care/messages/recipients');
 
-export const getCareMessages = (connectionId: string) =>
-  apiFetch<CareMessageBundle>(`/v1/care/messages/${encodeURIComponent(connectionId)}`);
+export const getCareMessages = (connectionId: string, input: { limit?: number; before?: string } = {}) => {
+  const values = new URLSearchParams();
+  if (input.limit != null) values.set('limit', String(input.limit));
+  if (input.before) values.set('before', input.before);
+  const encoded = values.toString();
+  const suffix = encoded ? `?${encoded}` : '';
+  return apiFetch<CareMessageBundle>(`/v1/care/messages/${encodeURIComponent(connectionId)}${suffix}`);
+};
 
 export const getCareMessageTemplates = (connectionId: string) =>
   apiFetch<{ items: CareMessageTemplate[] }>(`/v1/care/messages/${encodeURIComponent(connectionId)}/templates`);

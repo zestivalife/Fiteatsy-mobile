@@ -56,6 +56,7 @@ import {
   waitForReportAnalysis
 } from '../../services/reportUploadService';
 import {readReportMetadataCache,writeReportMetadataCache} from '../../services/reportMetadataCache';
+import { notifyCareProjectionChanged } from '../../services/careRefreshEvents';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type CategoryKey = 'Blood' | 'Metabolic' | 'Organs' | 'Thyroid' | 'Vitamins';
@@ -962,6 +963,7 @@ export const ReportsScreen = () => {
           biomarkerObservations: analysis.biomarkerObservations ?? [],
           healthScores: analysis.healthScores ?? []
         });
+        notifyCareProjectionChanged();
         setShowAnalysisReview(true);
         setReanalysisReportId(null);
         refreshReportData().catch(() => undefined);
@@ -1046,6 +1048,7 @@ export const ReportsScreen = () => {
         biomarkerObservations: analysis.biomarkerObservations ?? [],
         healthScores: analysis.healthScores ?? []
       });
+      notifyCareProjectionChanged();
       setShowAnalysisReview(true);
       await refreshReportData();
       setReanalysisReportId(null);

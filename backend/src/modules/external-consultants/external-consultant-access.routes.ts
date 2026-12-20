@@ -8,7 +8,7 @@ import { getFoodPreferenceProfile } from '../nutrition/food-preferences.service.
 import { getReportFile } from '../reports/reports.store.js';
 import { z } from 'zod';
 import { nutritionPlanContentSchema } from '../nutrition/nutrition.routes.js';
-import { getCareCaseByClientId } from '../platform/platform.store.js';
+import { createNotificationRecord, getCareCaseByClientId } from '../platform/platform.store.js';
 import { ExternalDietPlanFoodReferenceError, ingestExternalDietPlan, selectExternalDietPlan } from './external-diet-plan.store.js';
 import { resolveConsultantApplicationIdentity } from './external-consultant-identity.repository.js';
 import { CommonFoodApiError, generateDelegatedCommonFoodPlan, resolveDelegatedCommonFoodOption } from '../nutrition/common-food-consultant.service.js';
@@ -62,6 +62,7 @@ const careEvidenceQuery = z.object({
   healthDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 });
 const currentCareHealthDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+const careMessageNotificationSchema = z.object({ messageId: z.string().uuid() }).strict();
 
 externalConsultantAccessRouter.post('/:userId/health-calculations/energy-estimate', requireDelegatedAuthority('fiteatsy.external.health.calculate', 'external_consultant_health_calculation'), async (req, res, next) => {
   const auth = verifyTarget(req);
@@ -94,6 +95,29 @@ externalConsultantAccessRouter.post('/:userId/health-calculations/energy-estimat
       adjustedDailyEnergy,
       unit: adjustedDailyEnergy == null ? null : 'kcal/day',
     });
+  } catch (error) { return next(error); }
+});
+
+externalConsultantAccessRouter.post('/:userId/care-message-notifications', requireDelegatedAuthority('fiteatsy.external.care.notify', 'external_consultant_care_notification'), async (req, res, next) => {
+  const auth = verifyTarget(req);
+  if (!auth) return res.status(403).json({ error: 'DELEGATED_TARGET_MISMATCH', message: 'The delegated client target is invalid.' });
+  const parsed = careMessageNotificationSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'INVALID_CARE_MESSAGE_NOTIFICATION', details: parsed.error.flatten() });
+  try {
+    const client = await getRegisteredClientProfileContextByAccountId(String(req.params.userId));
+    if (!client) return res.status(404).json({ error: 'CLIENT_NOT_FOUND', message: 'The connected Fiteatsy client was not found.' });
+    const careCase = await getCareCaseByClientId(client.internalClientId);
+    const notification = await createNotificationRecord({
+      userId: client.accountId,
+      clientId: client.internalClientId,
+      careCaseId: careCase?.id ?? null,
+      channel: 'in_app',
+      title: 'New Care message',
+      body: 'Open Care Messages to view a message from your professional.',
+      sentAtISO: new Date().toISOString(),
+      sourceKey: `external-care-message:${parsed.data.messageId}`
+    });
+    return res.status(201).json({ notificationId: notification.id, connectionId: auth.connection_id });
   } catch (error) { return next(error); }
 });
 
