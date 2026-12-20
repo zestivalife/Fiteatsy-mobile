@@ -13,6 +13,7 @@ import { ExternalDietPlanFoodReferenceError, ingestExternalDietPlan, selectExter
 import { resolveConsultantApplicationIdentity } from './external-consultant-identity.repository.js';
 import { CommonFoodApiError, generateDelegatedCommonFoodPlan, resolveDelegatedCommonFoodOption } from '../nutrition/common-food-consultant.service.js';
 import { calculateHealthMetrics } from '../health/health-calculations.service.js';
+import { CARE_PERIODS, getCareOverview, type CarePeriodDays } from '../care/care.service.js';
 
 export const externalConsultantAccessRouter = Router();
 const authority = (req: Request) => (req as Request & { delegatedAuthority?: DelegatedAuthority }).delegatedAuthority;
@@ -56,6 +57,11 @@ const energyEstimateSchema = z.object({
   activityLevel: z.enum(['sedentary', 'light', 'moderate', 'very_active']),
   energyAdjustmentKcal: z.number().int().min(-2000).max(2000).default(0),
 }).strict();
+const careEvidenceQuery = z.object({
+  period: z.coerce.number().int().refine((value) => CARE_PERIODS.includes(value as CarePeriodDays), 'Unsupported Care period.').default(7),
+  healthDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+});
+const currentCareHealthDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 
 externalConsultantAccessRouter.post('/:userId/health-calculations/energy-estimate', requireDelegatedAuthority('fiteatsy.external.health.calculate', 'external_consultant_health_calculation'), async (req, res, next) => {
   const auth = verifyTarget(req);
@@ -248,6 +254,36 @@ externalConsultantAccessRouter.get('/:userId/health-context', requireDelegatedAu
       biomarkers,
       wearables,
       generatedAt: new Date().toISOString()
+    });
+  } catch (error) { return next(error); }
+});
+
+/**
+ * Care evidence is projected from the client's existing canonical records.
+ * The delegated connection remains the authority: no dashboard-supplied
+ * evidence identifier is accepted until it is returned by this projection.
+ */
+externalConsultantAccessRouter.get('/:userId/care-evidence', requireDelegatedAuthority('fiteatsy.external.health.read', 'external_consultant_health'), async (req, res, next) => {
+  const auth = verifyTarget(req);
+  if (!auth) return res.status(403).json({ error: 'DELEGATED_TARGET_MISMATCH', message: 'The delegated client target is invalid.' });
+  const parsed = careEvidenceQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: 'INVALID_CARE_RANGE', details: parsed.error.flatten() });
+  const scopes = new Set(auth.scopes ?? []);
+  if (!scopes.size) return res.status(403).json({ error: 'HEALTH_CONSENT_REQUIRED', message: 'An active consented connection is required for Care evidence.' });
+  try {
+    const context = await getRegisteredClientProfileContextByAccountId(String(req.params.userId));
+    if (!context) return res.status(404).json({ error: 'CLIENT_NOT_FOUND', message: 'The connected Fiteatsy client was not found.' });
+    const overview = await getCareOverview(
+      { accountId: context.accountId, clientId: context.internalClientId },
+      { periodDays: parsed.data.period as CarePeriodDays, healthDay: parsed.data.healthDay ?? currentCareHealthDay() }
+    );
+    res.setHeader('Cache-Control', 'no-store, private');
+    return res.status(200).json({
+      connectionId: auth.connection_id,
+      range: overview.range,
+      evidence: overview.evidence
+        .filter((item) => scopes.has(item.scope))
+        .map((item) => ({ id: item.id, kind: item.kind, scope: item.scope, title: item.title, summary: item.summary, occurredAtISO: item.occurredAtISO, healthDay: item.healthDay, source: item.source }))
     });
   } catch (error) { return next(error); }
 });

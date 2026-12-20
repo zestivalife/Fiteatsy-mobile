@@ -79,6 +79,7 @@ import {
 } from '../services/apiClient';
 import { processPendingHealthEvents, queueHealthEvent } from '../services/platformEventService';
 import { initialRuntimeNetworkState, transitionRuntimeNetwork } from '../services/networkRuntimeService';
+import { notifyCareProjectionChanged } from '../services/careRefreshEvents';
 import {
   getPlatformHealthProfile,
   getPlatformHealthProfileSyncDiagnostics,
@@ -1083,20 +1084,22 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
 
   const syncMedicationStateToBackend = useCallback((nextMedications: Medication[], nextLogs: MedicationLog[]) => {
     if (!userId || !authSession?.sessionToken) return;
-    void syncMedicationSnapshot(nextMedications, nextLogs).catch((error) => {
-      console.warn('[MedicationSync] Snapshot sync failed', {
-        message: error instanceof Error ? error.message : String(error)
+    void syncMedicationSnapshot(nextMedications, nextLogs)
+      .then(() => notifyCareProjectionChanged())
+      .catch((error) => {
+        console.warn('[MedicationSync] Snapshot sync failed', {
+          message: error instanceof Error ? error.message : String(error)
+        });
+        void queueHealthEvent({
+          userId,
+          clientId,
+          onboarding,
+          eventType: 'medication_snapshot',
+          eventSource: 'mobile.medication',
+          priority: 'medium',
+          eventPayload: { medications: nextMedications, logs: nextLogs }
+        });
       });
-      void queueHealthEvent({
-        userId,
-        clientId,
-        onboarding,
-        eventType: 'medication_snapshot',
-        eventSource: 'mobile.medication',
-        priority: 'medium',
-        eventPayload: { medications: nextMedications, logs: nextLogs }
-      });
-    });
   }, [authSession?.sessionToken, clientId, onboarding, userId]);
 
   const persistCycleLogs = useCallback((next: CycleLog[]) => {

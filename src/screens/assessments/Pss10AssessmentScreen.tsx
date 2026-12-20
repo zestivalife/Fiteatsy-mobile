@@ -22,6 +22,7 @@ import {
 } from '../../services/assessmentService';
 import { spacing, typography } from '../../design/tokens';
 import { useAppContext } from '../../state/AppContext';
+import { notifyCareProjectionChanged } from '../../services/careRefreshEvents';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Pss10Assessment'>;
 type ViewState = 'intro' | 'question' | 'result' | 'history';
@@ -148,6 +149,7 @@ export const Pss10AssessmentScreen = ({ navigation, route }: Props) => {
           return;
         }
         const completed = await completeAssessmentSession(session.id, sessionToken);
+        notifyCareProjectionChanged();
         setLatestResult(completed.result);
         setPreviousResult(completed.previousResult);
         const historyResponse = await getAssessmentHistory(sessionToken);

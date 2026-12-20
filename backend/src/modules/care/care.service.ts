@@ -2,11 +2,14 @@ import { listBiomarkerHistory } from '../biomarkers/biomarkers.repository.js';
 import { listHealthObservationsForCalculation, type HealthObservationRecord } from '../health/health-observations.repository.js';
 import { listHealthScoreHistory, listLatestHealthScores, type HealthScoreRecord, type HealthScoreType } from '../intelligence/health-scores.repository.js';
 import { getMindComposite } from '../intelligence/mind-composite.service.js';
+import { listGovernedGoals } from '../intelligence/governed-goals.repository.js';
 import { getMedicationMonitoringForOwner } from '../medications/medications.service.js';
 import { getClientNutritionPattern } from '../nutrition/nutrition.service.js';
 import { getCareCaseByClientId, getHealthProfileByClientId, listHealthEvents } from '../platform/platform.store.js';
 import type { ClientOwnershipContext } from '../platform/platform.types.js';
 import { listReports } from '../reports/reports.store.js';
+import { listAssessmentResults } from '../assessments/assessments.repository.js';
+import { buildCareCalculations, buildCareCrossDomainInsights, buildCareNextActions } from './care-calculations.js';
 
 export const CARE_PERIODS = [7, 30, 90] as const;
 export type CarePeriodDays = (typeof CARE_PERIODS)[number];
@@ -34,6 +37,7 @@ export type CareInsight = {
 };
 
 type CareRange = { startDay: string; endDay: string; periodDays: CarePeriodDays };
+type CareOwner = ClientOwnershipContext & { tenantId?: string };
 
 const scoreLabels: Partial<Record<HealthScoreType, string>> = {
   recovery: 'Recovery', activity: 'Activity', sleep: 'Sleep', calm: 'Calm', mind: 'Mind', nutrition: 'Nutrition', overall: 'Overall health', health_intelligence: 'Health intelligence', stress_recovery: 'Stress recovery', energy_balance: 'Energy balance', body_support: 'Body support'
@@ -91,25 +95,33 @@ const scoreInsight = (scoreType: (typeof scoreTypesForCare)[number], score: Heal
 };
 
 /** Care is read-only: it projects authenticated persisted records and never recalculates scores or writes clinical data. */
-export const getCareOverview = async (owner: ClientOwnershipContext, input: { periodDays: CarePeriodDays; healthDay: string }) => {
+export const getCareOverview = async (owner: CareOwner, input: { periodDays: CarePeriodDays; healthDay: string }) => {
   const range = resolveCareRange(input.periodDays, input.healthDay);
-  const [latestScores, scoreHistory, observations, nutritionPattern, medicationMonitoring, biomarkers, reports, profile, careCase, mindComposite] = await Promise.all([
+  const previousEndDay = addDays(range.startDay, -1);
+  const previousStartDay = addDays(previousEndDay, -(range.periodDays - 1));
+  const generatedAtISO = new Date().toISOString();
+  const [latestScores, scoreHistory, observations, nutritionPattern, previousNutritionPattern, medicationMonitoring, previousMedicationMonitoring, biomarkers, reports, profile, careCase, mindComposite, assessments, governedGoals] = await Promise.all([
     listLatestHealthScores(owner),
     listHealthScoreHistory(owner, { limit: 500, offset: 0 }),
-    listHealthObservationsForCalculation(owner, { fromISO: `${range.startDay}T00:00:00.000Z`, throughISO: `${addDays(range.endDay, 1)}T00:00:00.000Z` }),
+    listHealthObservationsForCalculation(owner, { fromISO: `${previousStartDay}T00:00:00.000Z`, throughISO: `${addDays(range.endDay, 1)}T00:00:00.000Z` }),
     getClientNutritionPattern(owner, range.endDay),
+    getClientNutritionPattern(owner, previousEndDay),
     getMedicationMonitoringForOwner(owner, new Date(`${range.endDay}T12:00:00.000Z`)),
+    getMedicationMonitoringForOwner(owner, new Date(`${previousEndDay}T12:00:00.000Z`)),
     listBiomarkerHistory(owner, { limit: 100, offset: 0 }),
     listReports({ userId: owner.accountId, clientId: owner.clientId }),
     getHealthProfileByClientId(owner.clientId),
     getCareCaseByClientId(owner.clientId),
-    getMindComposite(owner.accountId, owner.clientId, range.endDay)
+    getMindComposite(owner.accountId, owner.clientId, range.endDay),
+    listAssessmentResults(owner, 100),
+    owner.tenantId ? listGovernedGoals({ accountId: owner.accountId, clientId: owner.clientId, tenantId: owner.tenantId }) : Promise.resolve([])
   ]);
   const currentByType = latestByType(latestScores);
   const rangeScores = scoreHistory.filter((score) => score.healthDay != null && score.healthDay >= range.startDay && score.healthDay <= range.endDay);
+  const currentObservations = observations.filter((item) => item.measuredAtISO.slice(0, 10) >= range.startDay && item.measuredAtISO.slice(0, 10) <= range.endDay);
   const evidence: CareEvidence[] = [
     ...latestScores.map(scoreEvidence),
-    ...observations.map(observationEvidence),
+    ...currentObservations.map(observationEvidence),
     ...biomarkers.map((item) => ({ id: `biomarker:${item.id}`, kind: 'biomarker' as const, scope: 'BIOMARKERS' as const, title: item.biomarkerName, summary: `${item.validationStatus.replace(/_/g, ' ')} biomarker observation.`, occurredAtISO: `${item.testDate}T12:00:00.000Z`, healthDay: item.testDate, source: item.sourceReportId ? 'health_report' : 'biomarker_observation' })),
     ...reports.map((report) => ({ id: `report:${report.id}`, kind: 'report' as const, scope: 'HEALTH_SUMMARY' as const, title: report.fileName, summary: `${report.reportType} report is ${report.status.replace(/_/g, ' ').toLowerCase()}.`, occurredAtISO: report.reportDate ? `${report.reportDate}T12:00:00.000Z` : report.createdAtISO, healthDay: report.reportDate ?? report.createdAtISO.slice(0, 10), source: 'health_reports' }))
   ];
@@ -127,12 +139,33 @@ export const getCareOverview = async (owner: ClientOwnershipContext, input: { pe
     { id: 'insight:body', domain: 'body', state: biomarkerEvidence.length ? 'AVAILABLE' : 'NOT_AVAILABLE', title: biomarkerEvidence.length ? 'Body measures available' : 'Body measures are not available', detail: biomarkerEvidence.length ? 'Shown from existing biomarker observations.' : 'No biomarker observations are available.', evidenceIds: biomarkerEvidence.slice(0, 3).map((item) => item.id) },
     { id: 'insight:reports', domain: 'reports', state: reportEvidence.length ? 'AVAILABLE' : 'NOT_AVAILABLE', title: reportEvidence.length ? 'Health reports available' : 'Health reports are not available', detail: reportEvidence.length ? 'Shown from the existing published report list.' : 'No published or partially validated reports are available.', evidenceIds: reportEvidence.slice(0, 3).map((item) => item.id) }
   );
+  const calculations = buildCareCalculations({
+    range: { ...range, previousStartDay, previousEndDay },
+    observations,
+    latestScores,
+    scoreHistory,
+    nutritionPattern,
+    previousNutritionPattern,
+    medication: medicationMonitoring.summary,
+    previousMedication: previousMedicationMonitoring.summary,
+    biomarkers,
+    assessments,
+    profile,
+    mindComposite,
+    governedGoals: governedGoals as Array<Record<string, unknown>>,
+    generatedAtISO
+  });
+  const crossDomainInsights = buildCareCrossDomainInsights(calculations);
+  const nextActions = buildCareNextActions(calculations);
   const consistencyDays = new Set(rangeScores.map((score) => score.healthDay).filter((value): value is string => Boolean(value))).size;
   const timeline = careCase ? (await listHealthEvents(careCase.id)).filter((item) => item.eventTimeISO.slice(0, 10) >= range.startDay && item.eventTimeISO.slice(0, 10) <= range.endDay).slice(0, 30).map((item) => ({ id: `timeline:${item.id}`, title: item.summary, occurredAtISO: item.eventTimeISO, kind: item.type })) : [];
   return {
-    range, generatedAtISO: new Date().toISOString(), scores: scoreTypesForCare.map((scoreType) => currentByType.get(scoreType) ?? null),
-    consistency: { scoreDays: consistencyDays, sourceDays: new Set(observations.map((item) => item.measuredAtISO.slice(0, 10))).size, availableMetricTypes: Array.from(new Set(observations.map((item) => item.metricType))).sort() },
+    range, generatedAtISO, scores: scoreTypesForCare.map((scoreType) => currentByType.get(scoreType) ?? null),
+    consistency: { scoreDays: consistencyDays, sourceDays: new Set(currentObservations.map((item) => item.measuredAtISO.slice(0, 10))).size, availableMetricTypes: Array.from(new Set(currentObservations.map((item) => item.metricType))).sort() },
     insights,
+    calculations,
+    crossDomainInsights,
+    nextActions,
     trends: scoreTypesForCare.map((scoreType) => ({ scoreType, values: rangeScores.filter((score) => score.scoreType === scoreType).map((score) => ({ healthDay: score.healthDay, scoreValue: score.scoreValue, scoreStatus: score.scoreStatus, calculatedAtISO: score.calculatedAtISO, calculationVersion: score.calculationVersion })) })),
     nutrition: nutritionPattern, medication: medicationMonitoring.summary, reports: { count: reports.length, latestEvidenceIds: reportEvidence.slice(0, 3).map((item) => item.id) }, body: { biomarkerCount: biomarkers.length, latestEvidenceIds: biomarkerEvidence.slice(0, 3).map((item) => item.id) }, profile: profile ? { evidenceId: `profile:${profile.id}`, wellnessGoals: profile.wellnessGoals, updatedAtISO: profile.updatedAtISO } : null, timeline, evidence
   };

@@ -1,0 +1,232 @@
+{
+  "schemaVersion": "CARE_PRESERVATION_MATRIX_V1",
+  "createdAt": "2026-12-20T00:00:00.000Z",
+  "authoritativeCareCheckpoint": "5cca2073e8410941121aa0ea0e43f2aa49f1da01",
+  "consultantCareCheckpoint": "afb86aea1feeea6338160658a4a9aa3252273d49",
+  "references": [
+    {
+      "protectionId": "MOBILE_FROZEN_2026_11_24",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "reference": "fiteatsy-mobile-frozen-2026-11-24",
+      "peeledCommit": "c5436095e606c35091f9d6cbeb098a007bbb14f5",
+      "preservationRole": "historical frozen functional reference"
+    },
+    {
+      "protectionId": "MIND_FROZEN_2026_11_24",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "reference": "fiteatsy-mind-composite-v1-frozen-2026-11-24",
+      "peeledCommit": "7ebb4b745116210bc041775a66c3373eac7f3422",
+      "preservationRole": "Mind Composite V1 frozen calculation reference"
+    },
+    {
+      "protectionId": "DIET_CHART_VALIDATED_2026_11_29",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "reference": "diet-chart-validated-freeze-2026-11-29",
+      "peeledCommit": "09174ca2b96f7664c33cd9ae252622ff5d4b2dea",
+      "preservationRole": "validated diet-chart and published-plan consumption reference"
+    },
+    {
+      "protectionId": "MOBILE_FITNESS_ACCEPTED_2026_11_15",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "reference": "accepted-baseline-2026-11-15-fiteatsy-mobile-fitness",
+      "peeledCommit": "8eda760d1a4a1f26cafe1a9e2163fe2853cbcff3",
+      "preservationRole": "accepted mobile fitness and health-data presentation reference"
+    },
+    {
+      "protectionId": "MOBILE_ACCEPTED_2026_11_14",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "reference": "accepted-baseline-2026-11-14-fiteatsy-mobile",
+      "peeledCommit": "5a7874c85e5f4ad83ae4b41f67cd7bb3b8f43d14",
+      "preservationRole": "accepted foundational mobile workflow reference"
+    },
+    {
+      "protectionId": "NUETRA_CONSULTANT_ACCEPTED_2026_11_14",
+      "repository": "zestivalife/consultants-dashboards",
+      "reference": "accepted-baseline-2026-11-14-consultant-frontend",
+      "peeledCommit": "c15b1a60a9fd87dbdbe66b1df437b537c268ef80",
+      "preservationRole": "accepted consultant dashboard and Client 360 reference"
+    },
+    {
+      "protectionId": "NUETRA_PRACTICE_OPERATIONS_ACCEPTED_2026_11_14",
+      "repository": "zestivalife/consultants-dashboards",
+      "reference": "accepted-baseline-2026-11-14-practice-operations",
+      "peeledCommit": "7ed1524c7242b72e7d3bdb66a3dc050c2480de74",
+      "preservationRole": "accepted external connection, consent, assignment, and tenant-isolation reference"
+    }
+  ],
+  "matrix": [
+    {
+      "protectionId": "STAR_ORB_AND_RECOVERY",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "Star Orb, Recovery, Calm, Activity, Sleep and Nutrition methodology",
+      "relevantFiles": [
+        "backend/src/modules/intelligence/canonical-health-calculation-engine.ts",
+        "backend/src/modules/intelligence/star-orb-runtime-loader.ts",
+        "backend/src/modules/intelligence/health-scores.repository.ts"
+      ],
+      "existingContracts": ["health_scores", "existing score methodology versions", "historical score gaps"],
+      "careInteraction": "read persisted score records only; Care does not recalculate or mutate scores",
+      "risk": "high",
+      "permittedBoundary": ["backend/src/modules/care/**", "Care mobile presentation/tests"]
+    },
+    {
+      "protectionId": "MIND_COMPOSITE",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "Mind questionnaire persistence and V1 composite calculation",
+      "relevantFiles": ["backend/src/modules/intelligence/mind-composite.service.ts"],
+      "existingContracts": ["mind composite methodology versions", "same-day update semantics"],
+      "careInteraction": "read score and evidence only",
+      "risk": "high",
+      "permittedBoundary": ["backend/src/modules/care/**"]
+    },
+    {
+      "protectionId": "HEALTH_INGESTION",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "HealthKit/Health Connect canonical observation ingestion and provenance",
+      "relevantFiles": ["backend/src/modules/health/health-observations.repository.ts", "src/services/canonicalHealthSyncCoordinator.ts"],
+      "existingContracts": ["health_observations", "source provenance", "deduplication", "deletion and correction semantics"],
+      "careInteraction": "query account-scoped accepted observations; never alter ingestion",
+      "risk": "high",
+      "permittedBoundary": ["backend/src/modules/care/**", "Care refresh listener only"]
+    },
+    {
+      "protectionId": "NUTRITION_AND_HYDRATION",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "published diet plans, meal selection/logging, hydration, and existing adherence projection",
+      "relevantFiles": ["backend/src/modules/nutrition/nutrition.service.ts"],
+      "existingContracts": ["getClientNutritionPattern", "health_events meal_logged/water_logged", "published plan identity/version"],
+      "careInteraction": "consume validated pattern projection; preserve its distinction between adherence and logging coverage",
+      "risk": "high",
+      "permittedBoundary": ["backend/src/modules/care/**", "Care mobile presentation/tests"]
+    },
+    {
+      "protectionId": "MEDICATION",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "medication schedules, adherence, exceptions and reminders",
+      "relevantFiles": ["backend/src/modules/medications/medications.service.ts"],
+      "existingContracts": ["getMedicationMonitoringForOwner", "medication exception methodology"],
+      "careInteraction": "consume monitoring outputs; no schedule/dose/exception rule changes",
+      "risk": "high",
+      "permittedBoundary": ["backend/src/modules/care/**"]
+    },
+    {
+      "protectionId": "ASSESSMENTS",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "PSS-10 assessment scoring and interpretation",
+      "relevantFiles": ["backend/src/modules/assessments/assessments.repository.ts", "backend/src/modules/assessments/assessment-scoring.ts"],
+      "existingContracts": ["assessment_results", "instrument/scoring version compatibility"],
+      "careInteraction": "read compatible results and their actual completion date only",
+      "risk": "high",
+      "permittedBoundary": ["backend/src/modules/care/**"]
+    },
+    {
+      "protectionId": "BIOMARKERS_AND_REPORTS",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "confirmed biomarker observations and report-processing governance",
+      "relevantFiles": ["backend/src/modules/biomarkers/biomarkers.repository.ts", "backend/src/modules/reports/reports.store.ts"],
+      "existingContracts": ["validation status", "source report provenance", "actual report reference range"],
+      "careInteraction": "read compatible observations only; no interpretation of unconfirmed data or invented ranges",
+      "risk": "high",
+      "permittedBoundary": ["backend/src/modules/care/**"]
+    },
+    {
+      "protectionId": "AUTH_AND_ACCOUNT_ISOLATION",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "OTP, PIN, session restoration, account-scoped state and ownership",
+      "relevantFiles": ["backend/src/modules/auth/auth.middleware.ts", "src/state/AppContext.tsx"],
+      "existingContracts": ["requireAuthenticatedAccount", "ClientOwnershipContext"],
+      "careInteraction": "derive owner exclusively from authenticated account; do not accept client identity from Care requests",
+      "risk": "critical",
+      "permittedBoundary": ["backend/src/modules/care/**", "Care screens/services only"]
+    },
+    {
+      "protectionId": "CONSULTANT_CONNECTION_AND_CONSENT",
+      "repository": "zestivalife/consultants-dashboards",
+      "protectedFunctionality": "external assignment, connection PIN, tenant boundaries and consent scopes",
+      "relevantFiles": ["services/practice-operations-service/app/fiteatsy_connections.py"],
+      "existingContracts": ["active_mobile_connection", "active_health_connection", "consented scopes"],
+      "careInteraction": "reuse active connection authority for every conversation/evidence action",
+      "risk": "critical",
+      "permittedBoundary": ["Care messaging endpoints/components/tests and additive migration only"]
+    },
+    {
+      "protectionId": "CARE_MESSAGING_AUTHORITY",
+      "repository": "zestivalife/consultants-dashboards",
+      "protectedFunctionality": "single connection-scoped message/conversation authority",
+      "relevantFiles": ["services/practice-operations-service/app/fiteatsy_connections.py", "services/practice-operations-service/alembic/versions/0061_fiteatsy_care_messaging.py"],
+      "existingContracts": ["one conversation per connection", "client daily quota", "idempotency", "message audit events"],
+      "careInteraction": "extend the same persistence and endpoint family only",
+      "risk": "critical",
+      "permittedBoundary": ["existing care message migration successor, endpoint helper/routes, UI/API adapters/tests"]
+    },
+    {
+      "protectionId": "MOBILE_NOTIFICATIONS",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "existing inbox, preferences and medication/cycle notification behaviour",
+      "relevantFiles": ["backend/src/modules/platform/platform.store.ts", "src/screens/home/NotificationsScreen.tsx", "src/services/notificationInboxService.ts"],
+      "existingContracts": ["notifications table", "read/unread/dismiss endpoint", "notification preference categories"],
+      "careInteraction": "additive in-app Care message notification only; no alteration to existing reminder scheduling",
+      "risk": "medium",
+      "permittedBoundary": ["Care/mobile notification adapter and tests; migration only if existing notification record lacks needed safe metadata"]
+    },
+    {
+      "protectionId": "NAVIGATION_AND_BRANDING",
+      "repository": "zestivalife/Fiteatsy-mobile",
+      "protectedFunctionality": "existing navigation, Roboto/Exo typography, splash and all non-Care UI",
+      "relevantFiles": ["src/navigation/AppNavigation.tsx", "src/design/fonts.ts", "src/screens/auth/SplashScreen.tsx"],
+      "existingContracts": ["existing routes and visualisation typography"],
+      "careInteraction": "add Care routes/actions only; no global typography or splash changes",
+      "risk": "high",
+      "permittedBoundary": ["Care screens/navigation types if necessary"]
+    }
+  ],
+  "auditFindings": {
+    "implemented": [
+      "authenticated read-only Care overview projection",
+      "account-scoped Care evidence lookup",
+      "single connection-scoped message persistence authority",
+      "client 160 Unicode-code-point validation, idempotency and atomic daily quota",
+      "consultant-created conversations without a client first message",
+      "mobile and Nuetra conversation history/read acknowledgements"
+    ],
+    "confirmedGaps": [
+      "versioned Care longitudinal calculation register and structured evidence outputs",
+      "supported deterministic cross-domain insight and next-action projections",
+      "Care cache invalidation / active-screen propagation after authoritative updates",
+      "Care message templates for both participants",
+      "consultant evidence references and contextual message composition",
+      "client unread notification delivery and Care deep link handling",
+      "end-to-end coverage for proactive consultant initiation and notification delivery"
+    ],
+    "authorityBlocked": [
+      "new BMI, BMR, TDEE, medical reference-range, or clinical severity formulas where no existing canonical authority is available",
+      "remote push notification delivery until an existing registered push-token/delivery authority is found"
+    ]
+  },
+  "proposedInitialAllowlist": {
+    "fiteatsy": [
+      "backend/src/modules/care/**",
+      "backend/src/modules/platform/platform.store.ts",
+      "backend/src/modules/platform/platform.service.ts",
+      "backend/src/modules/platform/platform.routes.ts",
+      "src/services/careService.ts",
+      "src/screens/care/**",
+      "src/screens/home/NotificationsScreen.tsx",
+      "src/services/notificationInboxService.ts",
+      "src/navigation/AppNavigation.tsx",
+      "src/navigation/types.ts",
+      "test/care*.test.ts",
+      "tests/api/care-*.test.ts",
+      "backend/src/db/migrations/*care*"
+    ],
+    "nuetra": [
+      "services/practice-operations-service/app/fiteatsy_connections.py",
+      "services/practice-operations-service/alembic/versions/*care*",
+      "services/practice-operations-service/tests/test_fiteatsy_care_messaging.py",
+      "nuetra-frontend/components/external/FiteatsyCareMessages.jsx",
+      "nuetra-frontend/components/external/ExternalClient360.jsx",
+      "nuetra-frontend/lib/practiceOperationsApi.js",
+      "nuetra-frontend/tests/fiteatsy-care-messaging-ui.test.mjs"
+    ]
+  }
+}

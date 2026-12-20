@@ -17,10 +17,15 @@ const messageSchema = z.object({
   connectionId,
   text: z.string().min(1).max(1_000),
   evidenceIds: z.array(z.string().min(3).max(200)).max(5).default([]),
-  idempotencyKey: z.string().uuid()
+  idempotencyKey: z.string().uuid(),
+  templateId: z.string().min(1).max(80).optional()
 }).strict();
 
-const ownerFor = (account: ReturnType<typeof getAuthenticatedAccount>): ClientOwnershipContext => ({ accountId: account.accountId, clientId: account.client.id });
+const ownerFor = (account: ReturnType<typeof getAuthenticatedAccount>): ClientOwnershipContext & { tenantId: string } => ({
+  accountId: account.accountId,
+  clientId: account.client.id,
+  tenantId: account.client.tenantId
+});
 const currentHealthDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 const unicodeCodePointCount = (value: string) => Array.from(value).length;
 type RemoteCareMessage = {
@@ -30,6 +35,7 @@ type RemoteCareMessage = {
   sent_at?: unknown;
   evidence_references?: unknown;
   read_at?: unknown;
+  template_id?: unknown;
 };
 const toCareMessage = (value: RemoteCareMessage) => ({
   id: String(value.id ?? ''),
@@ -37,6 +43,7 @@ const toCareMessage = (value: RemoteCareMessage) => ({
   text: typeof value.body === 'string' ? value.body : '',
   created_at: typeof value.sent_at === 'string' ? value.sent_at : null,
   read_at: typeof value.read_at === 'string' ? value.read_at : null,
+  template_id: typeof value.template_id === 'string' ? value.template_id : null,
   evidence_references: Array.isArray(value.evidence_references) ? value.evidence_references : []
 });
 const toCareMessageBundle = (value: Record<string, unknown>) => ({
@@ -44,6 +51,14 @@ const toCareMessageBundle = (value: Record<string, unknown>) => ({
   messages: Array.isArray(value.messages) ? value.messages.map((item) => toCareMessage((item ?? {}) as RemoteCareMessage)) : [],
   unread_count: typeof value.unread_count === 'number' ? value.unread_count : 0,
   client_quota: value.client_quota && typeof value.client_quota === 'object' ? value.client_quota : null
+});
+const toCareTemplates = (value: Record<string, unknown>) => ({
+  items: Array.isArray(value.items) ? value.items.flatMap((item) => {
+    const template = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+    return template && typeof template.id === 'string' && typeof template.label === 'string' && typeof template.body === 'string'
+      ? [{ id: template.id, label: template.label, body: template.body }]
+      : [];
+  }) : []
 });
 const handleExternalError = (res: Response, next: NextFunction, error: unknown) => error instanceof ExternalConsultantError
   ? res.status(error.status).json({ error: error.code, message: error.message, retryable: error.retryable })
@@ -71,6 +86,22 @@ careRouter.get('/messages/recipients', async (req, res, next) => {
     const data = await requestExternalConsultantApi<{ connections?: Array<Record<string, unknown>> }>(getAuthenticatedAccount(req), '/api/v1/fiteatsy-connections');
     const items = (data.connections ?? []).filter((connection) => connection.state === 'ACTIVE').map((connection) => ({ connectionId: connection.id, consultant: connection.consultant, scopes: connection.consented_scopes, connectedAt: connection.connected_at }));
     return res.status(200).json({ items });
+  } catch (error) { return handleExternalError(res, next, error); }
+});
+
+careRouter.get('/messages/unread', async (req, res, next) => {
+  try {
+    const data = await requestExternalConsultantApi<Record<string, unknown>>(getAuthenticatedAccount(req), '/api/v1/fiteatsy-connections/care-unread');
+    return res.status(200).json({ unreadCount: typeof data.unread_count === 'number' ? data.unread_count : 0 });
+  } catch (error) { return handleExternalError(res, next, error); }
+});
+
+careRouter.get('/messages/:connectionId/templates', async (req, res, next) => {
+  const parsed = connectionId.safeParse(req.params.connectionId);
+  if (!parsed.success) return res.status(400).json({ error: 'INVALID_CARE_CONNECTION' });
+  try {
+    const data = await requestExternalConsultantApi<Record<string, unknown>>(getAuthenticatedAccount(req), `/api/v1/fiteatsy-connections/${encodeURIComponent(parsed.data)}/care-message-templates`);
+    return res.status(200).json(toCareTemplates(data));
   } catch (error) { return handleExternalError(res, next, error); }
 });
 
@@ -110,7 +141,7 @@ careRouter.post('/messages', async (req, res, next) => {
     if (evidence.some((item) => !scopes.has(item.scope))) return res.status(403).json({ error: 'CARE_EVIDENCE_SCOPE_NOT_AUTHORIZED', message: 'The selected evidence is not covered by this existing consultant connection.' });
     const data = await requestExternalConsultantApi<Record<string, unknown>>(account, `/api/v1/fiteatsy-connections/${encodeURIComponent(parsed.data.connectionId)}/care-messages`, {
       method: 'POST', idempotencyKey: parsed.data.idempotencyKey,
-      body: { text, character_count: characterCount, character_count_method: 'UNICODE_CODE_POINTS_V1', evidence_references: evidence.map((item) => ({ id: item.id, kind: item.kind, scope: item.scope })) }
+      body: { text, character_count: characterCount, character_count_method: 'UNICODE_CODE_POINTS_V1', ...(parsed.data.templateId ? { template_id: parsed.data.templateId } : {}), evidence_references: evidence.map((item) => ({ id: item.id, kind: item.kind, scope: item.scope })) }
     });
     return res.status(201).json(toCareMessageBundle(data));
   } catch (error) { return handleExternalError(res, next, error); }

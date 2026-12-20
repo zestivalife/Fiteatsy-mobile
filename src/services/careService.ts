@@ -36,12 +36,46 @@ export type CareInsight = {
   evidenceIds: string[];
 };
 
+export type CareCalculation = {
+  id: string;
+  title: string;
+  state: 'AVAILABLE' | 'PARTIAL' | 'NOT_AVAILABLE';
+  current: { value: number; unit: string } | null;
+  previous: { value: number; unit: string } | null;
+  change: { value: number; unit: string } | null;
+  period: { startDay: string; endDay: string; previousStartDay: string; previousEndDay: string; days: CarePeriod };
+  coverage: { observedDays: number; expectedDays: number | null; metricTypes: string[] };
+  evidenceIds: string[];
+  methodologyVersion: string;
+  calculatedAtISO: string;
+  limitations: string[];
+};
+
+export type CareCrossDomainInsight = {
+  id: string;
+  title: string;
+  detail: string;
+  evidenceIds: string[];
+  limitations: string[];
+};
+
+export type CareNextAction = {
+  id: string;
+  title: string;
+  detail: string;
+  destination: 'HEALTH_DATA' | 'NUTRITION' | 'MEDICATION' | 'ASSESSMENT' | 'CARE_MESSAGES' | 'REPORTS';
+  evidenceIds: string[];
+};
+
 export type CareOverview = {
   range: { startDay: string; endDay: string; periodDays: CarePeriod };
   generatedAtISO: string;
   scores: CareScore[];
   consistency: { scoreDays: number; sourceDays: number; availableMetricTypes: string[] };
   insights: CareInsight[];
+  calculations: CareCalculation[];
+  crossDomainInsights: CareCrossDomainInsight[];
+  nextActions: CareNextAction[];
   trends: Array<{ scoreType: string; values: Array<{ healthDay: string | null; scoreValue: number | null; scoreStatus: string; calculatedAtISO: string; calculationVersion: string }> }>;
   nutrition: { planAdherencePercent?: number | null; completedMeals?: number | null; totalMeals?: number | null } | null;
   medication: { activeMedicationCount?: number; adherencePercent?: number | null } | null;
@@ -66,7 +100,10 @@ export type CareMessage = {
   created_at: string | null;
   evidence_references: Array<Pick<CareEvidence, 'id' | 'kind' | 'scope'>>;
   read_at?: string | null;
+  template_id?: string | null;
 };
+
+export type CareMessageTemplate = { id: string; label: string; body: string };
 
 export type CareMessageBundle = {
   conversation: { id: string; connection_id?: string } | null;
@@ -93,10 +130,16 @@ export const listCareMessageRecipients = () =>
 export const getCareMessages = (connectionId: string) =>
   apiFetch<CareMessageBundle>(`/v1/care/messages/${encodeURIComponent(connectionId)}`);
 
+export const getCareMessageTemplates = (connectionId: string) =>
+  apiFetch<{ items: CareMessageTemplate[] }>(`/v1/care/messages/${encodeURIComponent(connectionId)}/templates`);
+
+export const getCareUnreadCount = () =>
+  apiFetch<{ unreadCount: number }>('/v1/care/messages/unread');
+
 export const markCareMessagesRead = (connectionId: string) =>
   apiFetch<{ markedRead: number }>(`/v1/care/messages/${encodeURIComponent(connectionId)}/read`, { method: 'POST' });
 
-export const sendCareMessage = (input: { connectionId: string; text: string; evidenceIds: string[]; idempotencyKey: string }) =>
+export const sendCareMessage = (input: { connectionId: string; text: string; evidenceIds: string[]; idempotencyKey: string; templateId?: string }) =>
   apiFetch<CareMessageBundle>('/v1/care/messages', {
     method: 'POST',
     body: JSON.stringify(input),

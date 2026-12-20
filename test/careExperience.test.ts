@@ -35,6 +35,10 @@ describe('Care health intelligence and professional communication', () => {
     expect(service).toContain("retryPolicy: 'idempotent'");
     expect(service).toContain("idempotencyKey: input.idempotencyKey");
     expect(service).toContain('/care/messages/${encodeURIComponent(connectionId)}/read');
+    expect(service).toContain('/care/messages/${encodeURIComponent(connectionId)}/templates');
+    expect(service).toContain("'/v1/care/messages/unread'");
+    expect(screen).toContain("setTimeout(refresh, 15_000)");
+    expect(screen).toContain("AppState.addEventListener('change'");
   });
 
   test('selected Care evidence is shared as a reference only', () => {

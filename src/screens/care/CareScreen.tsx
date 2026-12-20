@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -7,10 +7,12 @@ import { Screen } from '../../components/Screen';
 import { Card } from '../../components/Card';
 import { getThemeColors, radius, spacing, typography } from '../../design/tokens';
 import type { RootStackParamList } from '../../navigation/types';
-import { CARE_PERIODS, type CareEvidence, type CareInsight, type CareOverview, type CarePeriod, getCareOverview, listCareMessageRecipients } from '../../services/careService';
+import { CARE_PERIODS, type CareCalculation, type CareEvidence, type CareInsight, type CareNextAction, type CareOverview, type CarePeriod, getCareOverview, getCareUnreadCount, listCareMessageRecipients } from '../../services/careService';
 import { getMySubscription, type FoundationSubscription } from '../../services/subscriptionService';
 import { ApiClientError } from '../../services/apiClient';
 import { useAppContext } from '../../state/AppContext';
+import { useCanonicalHealthSyncCoordinator } from '../../services/canonicalHealthSyncCoordinator';
+import { subscribeToCareProjectionChanges } from '../../services/careRefreshEvents';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -29,6 +31,9 @@ const scoreTone = (score: number | null | undefined) => {
   return '#FFB4C4';
 };
 
+const careValue = (value: { value: number; unit: string } | null) => value ? `${value.value}${value.unit === '/100' || value.unit === '%' ? value.unit : ` ${value.unit}`}` : 'Not available';
+const careChange = (value: { value: number; unit: string } | null) => value == null ? null : `${value.value > 0 ? '+' : ''}${careValue(value)}`;
+
 const evidenceFor = (overview: CareOverview, ids: string[]) => overview.evidence.filter((item) => ids.includes(item.id));
 
 const EmptyState = ({ title, detail }: { title: string; detail: string }) => (
@@ -44,11 +49,13 @@ const EmptyState = ({ title, detail }: { title: string; detail: string }) => (
 export const CareScreen = () => {
   const navigation = useNavigation<Nav>();
   const { themeMode } = useAppContext();
+  const health = useCanonicalHealthSyncCoordinator();
   const palette = getThemeColors(themeMode);
   const [period, setPeriod] = useState<CarePeriod>(7);
   const [overview, setOverview] = useState<CareOverview | null>(null);
   const [subscription, setSubscription] = useState<FoundationSubscription | null>(null);
   const [hasMessageRecipient, setHasMessageRecipient] = useState(false);
+  const [careUnreadCount, setCareUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,14 +65,16 @@ export const CareScreen = () => {
     else setLoading(true);
     setError(null);
     try {
-      const [careResponse, subscriptionResponse, recipientsResponse] = await Promise.all([
+      const [careResponse, subscriptionResponse, recipientsResponse, unreadResponse] = await Promise.all([
         getCareOverview(period),
         getMySubscription().catch(() => null),
-        listCareMessageRecipients().catch(() => ({ items: [] }))
+        listCareMessageRecipients().catch(() => ({ items: [] })),
+        getCareUnreadCount().catch(() => ({ unreadCount: 0 }))
       ]);
       setOverview(careResponse.item);
       setSubscription(subscriptionResponse);
       setHasMessageRecipient(recipientsResponse.items.length > 0);
+      setCareUnreadCount(unreadResponse.unreadCount);
     } catch (loadError) {
       setError(loadError instanceof ApiClientError ? loadError.message : 'Care information could not be loaded right now.');
     } finally {
@@ -75,6 +84,13 @@ export const CareScreen = () => {
   }, [period]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useEffect(() => {
+    if (health.lifecycle.lastUploadedAtISO) void load(true);
+  }, [health.lifecycle.lastUploadedAtISO, load]);
+  useEffect(() => {
+    const unsubscribe = subscribeToCareProjectionChanges(() => { void load(true); });
+    return () => { unsubscribe(); };
+  }, [load]);
 
   const primaryScore = overview?.scores.find((score) => score?.scoreType === 'recovery') ?? overview?.scores.find((score) => score?.scoreValue != null) ?? null;
   const scoreInsights = overview?.insights.filter((insight) => ['recovery', 'activity', 'sleep', 'calm', 'mind', 'nutrition'].includes(insight.domain)) ?? [];
@@ -85,6 +101,14 @@ export const CareScreen = () => {
   const openInsight = (insight: CareInsight) => {
     const evidence = overview ? evidenceFor(overview, insight.evidenceIds)[0] : null;
     if (evidence) openEvidence(evidence);
+  };
+  const openNextAction = (action: CareNextAction) => {
+    if (action.destination === 'HEALTH_DATA') navigation.navigate('HealthData', { entryContext: 'HOME', autoSync: true });
+    else if (action.destination === 'MEDICATION') navigation.navigate('MedicationCalendar');
+    else if (action.destination === 'ASSESSMENT') navigation.navigate('Pss10Assessment', { mode: 'intro' });
+    else if (action.destination === 'CARE_MESSAGES') navigation.navigate('CareMessages', {});
+    else if (action.destination === 'REPORTS') navigation.navigate('Reports');
+    else navigation.navigate('Main');
   };
 
   return (
@@ -185,6 +209,24 @@ export const CareScreen = () => {
           {overview.insights.filter((insight) => ['medication', 'body', 'reports'].includes(insight.domain)).map((insight) => <InsightCard key={insight.id} insight={insight} palette={palette} onPress={() => openInsight(insight)} />)}
         </View>
 
+        <View style={styles.sectionHeading}><View><Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Care measures</Text><Text style={[styles.sectionCaption, { color: palette.textMuted }]}>Authoritative longitudinal records only</Text></View><Ionicons name="analytics-outline" color="#A9F75A" size={22} /></View>
+        <View style={styles.calculationList}>
+          {overview.calculations.map((calculation) => <CareCalculationCard key={calculation.id} calculation={calculation} palette={palette} onPress={() => {
+            const evidence = evidenceFor(overview, calculation.evidenceIds)[0];
+            if (evidence) openEvidence(evidence);
+          }} />)}
+        </View>
+
+        {overview.crossDomainInsights.length ? <Card>
+          <View style={styles.sectionHeading}><View><Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Evidence in context</Text><Text style={[styles.sectionCaption, { color: palette.textMuted }]}>Related records, never causal conclusions</Text></View><Ionicons name="git-network-outline" color="#C3B6FF" size={22} /></View>
+          {overview.crossDomainInsights.map((insight) => <View key={insight.id} style={[styles.contextRow, { borderTopColor: palette.stroke }]}><Text style={[styles.contextTitle, { color: palette.textPrimary }]}>{insight.title}</Text><Text style={[styles.contextDetail, { color: palette.textSecondary }]}>{insight.detail}</Text></View>)}
+        </Card> : null}
+
+        {overview.nextActions.length ? <Card>
+          <View style={styles.sectionHeading}><View><Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Next steps</Text><Text style={[styles.sectionCaption, { color: palette.textMuted }]}>Available existing actions</Text></View><Ionicons name="arrow-forward-circle-outline" color="#A9F75A" size={22} /></View>
+          {overview.nextActions.map((action) => <Pressable key={action.id} onPress={() => openNextAction(action)} style={[styles.action, { borderColor: palette.stroke }]} accessibilityRole="button" accessibilityLabel={action.title}><View style={styles.actionCopy}><Text style={[styles.actionText, { color: palette.textPrimary }]}>{action.title}</Text><Text style={[styles.sectionCaption, { color: palette.textMuted }]}>{action.detail}</Text></View><Ionicons name="chevron-forward" color={palette.textMuted} size={17} /></Pressable>)}
+        </Card> : null}
+
         {attentionInsights.length ? <Card style={styles.attentionCard}>
           <View style={styles.sectionHeading}><Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>Needs more information</Text><Ionicons name="information-circle-outline" color="#C3B6FF" size={22} /></View>
           {attentionInsights.slice(0, 4).map((insight) => <Text key={insight.id} style={[styles.attentionText, { color: palette.textSecondary }]}>• {insight.title}</Text>)}
@@ -200,7 +242,7 @@ export const CareScreen = () => {
           <View style={styles.supportActions}>
             <Action label="My plan" icon="card-outline" palette={palette} onPress={() => navigation.navigate('SubscriptionPlans', { source: 'subscription_management' })} />
             <Action label="Book support" icon="calendar-outline" palette={palette} onPress={() => navigation.navigate('ConsultantBooking')} />
-            {hasMessageRecipient ? <Action label="Message professional" icon="chatbubble-ellipses-outline" palette={palette} onPress={() => navigation.navigate('CareMessages', {})} /> : null}
+            {hasMessageRecipient ? <Action label={careUnreadCount ? `Message professional · ${careUnreadCount} unread` : 'Message professional'} icon="chatbubble-ellipses-outline" palette={palette} onPress={() => navigation.navigate('CareMessages', {})} /> : null}
           </View>
         </Card>
       </> : null}
@@ -217,6 +259,15 @@ const InsightCard = ({ insight, palette, onPress }: { insight: CareInsight; pale
   </Pressable>;
 };
 
+const CareCalculationCard = ({ calculation, palette, onPress }: { calculation: CareCalculation; palette: ReturnType<typeof getThemeColors>; onPress: () => void }) => {
+  const available = calculation.current != null;
+  return <Pressable onPress={onPress} disabled={!calculation.evidenceIds.length} accessibilityRole="button" accessibilityLabel={calculation.title} style={[styles.calculationCard, { borderColor: palette.stroke, backgroundColor: palette.card }, !calculation.evidenceIds.length && styles.insightDisabled]}>
+    <View style={styles.calculationHeader}><View style={styles.calculationCopy}><Text style={[styles.calculationTitle, { color: palette.textPrimary }]}>{calculation.title}</Text><Text style={[styles.sectionCaption, { color: palette.textMuted }]}>{calculation.state.replace(/_/g, ' ').toLowerCase()}</Text></View><Text style={[styles.calculationValue, { color: available ? '#A9F75A' : palette.textMuted }]}>{careValue(calculation.current)}</Text></View>
+    {calculation.previous ? <Text style={[styles.calculationComparison, { color: palette.textSecondary }]}>Previous {careValue(calculation.previous)}{calculation.change ? ` · ${careChange(calculation.change)}` : ''}</Text> : null}
+    <Text style={[styles.calculationLimitation, { color: palette.textMuted }]} numberOfLines={2}>{calculation.limitations[0]}</Text>
+  </Pressable>;
+};
+
 const Action = ({ label, icon, palette, onPress }: { label: string; icon: keyof typeof Ionicons.glyphMap; palette: ReturnType<typeof getThemeColors>; onPress: () => void }) => <Pressable onPress={onPress} style={[styles.action, { borderColor: palette.stroke }]} accessibilityRole="button"><Ionicons name={icon} color="#A9F75A" size={19} /><Text style={[styles.actionText, { color: palette.textPrimary }]}>{label}</Text><Ionicons name="chevron-forward" color={palette.textMuted} size={17} /></Pressable>;
 
 const styles = StyleSheet.create({
@@ -228,8 +279,9 @@ const styles = StyleSheet.create({
   loading: { minHeight: 164, alignItems: 'center', justifyContent: 'center', gap: spacing.sm }, heroCard: { gap: spacing.md, borderColor: '#A9F75A' }, heroTopline: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.md }, heroLabel: { ...typography.badge, letterSpacing: 1.25 }, heroTitle: { ...typography.section, marginTop: 5 }, heroBody: { ...typography.body }, scoreBadge: { minWidth: 82, borderWidth: 1, borderRadius: 18, paddingVertical: 10, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' }, scoreValue: { ...typography.metric, fontSize: 30, lineHeight: 36 }, scoreUnit: { ...typography.caption }, scoreMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 }, scoreMetaText: { ...typography.caption },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }, sectionTitle: { ...typography.sectionTitle }, sectionCaption: { ...typography.caption, marginTop: 2 }, statsRow: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between' }, stat: { flex: 1, alignItems: 'center', gap: 3 }, statDivider: { width: 1 }, statValue: { ...typography.metricSmall }, statLabel: { ...typography.caption, textAlign: 'center' },
   insightGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }, insightCard: { width: '48%', flexGrow: 1, minHeight: 145, borderRadius: radius.md, borderWidth: 1, padding: spacing.sm, gap: 7 }, insightDisabled: { opacity: 0.72 }, insightTitle: { ...typography.bodyStrong }, insightDetail: { ...typography.caption },
+  calculationList: { gap: spacing.xs }, calculationCard: { borderWidth: 1, borderRadius: radius.md, padding: spacing.sm, gap: 5 }, calculationHeader: { flexDirection: 'row', gap: spacing.sm, justifyContent: 'space-between', alignItems: 'flex-start' }, calculationCopy: { flex: 1 }, calculationTitle: { ...typography.bodyStrong }, calculationValue: { ...typography.bodyStrong, textAlign: 'right', maxWidth: '46%' }, calculationComparison: { ...typography.caption }, calculationLimitation: { ...typography.caption }, contextRow: { borderTopWidth: 1, paddingTop: spacing.sm, marginTop: spacing.sm, gap: 3 }, contextTitle: { ...typography.bodyStrong }, contextDetail: { ...typography.caption },
   trendRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, overflow: 'hidden' }, trendItem: { flex: 1, minWidth: 28, alignItems: 'center', gap: 5 }, trendDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#30363D' }, trendValue: { ...typography.badge }, trendDay: { ...typography.caption, fontSize: 10 },
   attentionCard: { borderColor: '#C3B6FF', gap: 8 }, attentionText: { ...typography.body }, timelineItem: { flexDirection: 'row', gap: spacing.sm, borderTopWidth: 1, paddingTop: spacing.sm, marginTop: spacing.sm }, timelineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#A9F75A', marginTop: 5 }, timelineCopy: { flex: 1 }, timelineTitle: { ...typography.bodyStrong },
-  supportActions: { gap: spacing.xs }, action: { borderWidth: 1, borderRadius: radius.md, minHeight: 50, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, actionText: { ...typography.bodyStrong, flex: 1 },
+  supportActions: { gap: spacing.xs }, action: { borderWidth: 1, borderRadius: radius.md, minHeight: 50, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }, actionCopy: { flex: 1 }, actionText: { ...typography.bodyStrong, flex: 1 },
   empty: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', paddingVertical: spacing.xs }, emptyCopy: { flex: 1, gap: 3 }, emptyTitle: { ...typography.bodyStrong, color: '#FFFFFF' }, emptyDetail: { ...typography.caption, color: '#98A1AA' }, retry: { alignSelf: 'flex-start', paddingVertical: spacing.xs }, retryText: { ...typography.bodyStrong, color: '#A9F75A' }
 });
