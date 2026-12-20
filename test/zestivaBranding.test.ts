@@ -21,14 +21,19 @@ describe('Zestiva frontend brand identity', () => {
     expect(androidStrings).toContain('<string name="app_name">Zestiva</string>');
   });
 
-  it('loads Baumans only as a locally bundled brand font while retaining Lato defaults', () => {
+  it('loads Baumans only as a locally bundled brand font while retaining Roboto defaults', () => {
     const fonts = read('src/design/fonts.ts');
     const app = read('App.tsx');
     const wordmark = read('src/components/ZestivaWordmark.tsx');
 
     expect(fonts).toContain("Baumans_400Regular: require('../assets/fonts/Baumans-Regular.ttf')");
+    expect(fonts).toContain("Roboto_400Regular: require('../assets/fonts/Roboto-Regular.ttf')");
+    expect(fonts).toContain("Roboto_500Medium: require('../assets/fonts/Roboto-Medium.ttf')");
+    expect(fonts).toContain("Roboto_600SemiBold: require('../assets/fonts/Roboto-SemiBold.ttf')");
+    expect(fonts).toContain("Roboto_700Bold: require('../assets/fonts/Roboto-Bold.ttf')");
+    expect(read('src/assets/fonts/Roboto-LICENSE.txt')).toContain('Apache License');
     expect(app).toContain('...baumansFontAssets');
-    expect(app).toContain('fontFamily: latoFontFamilies.regular');
+    expect(app).toContain('fontFamily: robotoFontFamilies.regular');
     expect(wordmark).toContain('fontFamily={baumansFontFamilies.regular}');
     expect(wordmark).toContain('MAIN_WORDMARK_LETTER_SPACING = -1');
     expect(wordmark).toContain('LIFE_WORDMARK_LETTER_SPACING = 6');

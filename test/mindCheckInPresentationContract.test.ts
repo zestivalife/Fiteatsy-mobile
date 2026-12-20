@@ -4,10 +4,10 @@ import { join } from 'path';
 const source = readFileSync(join(process.cwd(), 'src/components/MindCheckInSheet.tsx'), 'utf8');
 
 describe('Mind Check-in presentation contract', () => {
-  it('uses the shared Lato font family without changing the existing questionnaire contract', () => {
-    expect(source).toContain("fontFamily:'Lato_700Bold'");
-    expect(source).toContain("fontFamily:'Lato_600SemiBold'");
-    expect(source).toContain("fontFamily:'Lato_400Regular'");
+  it('uses the shared Roboto font family without changing the existing questionnaire contract', () => {
+    expect(source).toContain("fontFamily:'Roboto_700Bold'");
+    expect(source).toContain("fontFamily:'Roboto_600SemiBold'");
+    expect(source).toContain("fontFamily:'Roboto_400Regular'");
     expect(source).toContain('submitMindCheckIn(healthDay,answers as MindAnswers)');
     expect(source).toContain('saveMindDraft(accountId,healthDay,next)');
   });

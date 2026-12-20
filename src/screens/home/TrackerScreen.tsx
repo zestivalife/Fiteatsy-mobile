@@ -1906,7 +1906,7 @@ const styles = StyleSheet.create({
   tabText: {
     ...typography.bodyStrong,
     fontSize: 14,
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.textSecondary
   },
   tabTextActive: {
@@ -1944,12 +1944,12 @@ const styles = StyleSheet.create({
   },
   pssEntryKicker: {
     ...typography.caption,
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: MIND_ACCENT
   },
   pssEntryTitle: {
     ...typography.bodyStrong,
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: '#FFFFFF'
   },
   pssEntryCopy: {
@@ -2015,7 +2015,7 @@ const styles = StyleSheet.create({
     ...typography.bodyStrong,
     fontSize: 12,
     lineHeight: 12,
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     letterSpacing: 0.1,
     color: '#A7AFB8'
   },
@@ -2037,7 +2037,7 @@ const styles = StyleSheet.create({
     ...typography.section,
     fontSize: 20,
     lineHeight: 26,
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: TRACKER_TEXT
   },
   healthPanelIntro: {
@@ -2578,7 +2578,7 @@ const styles = StyleSheet.create({
     ...typography.bodyStrong,
     fontSize: 16,
     lineHeight: 22,
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: BRAND_GREEN,
     marginBottom: 10
   },
@@ -2586,7 +2586,7 @@ const styles = StyleSheet.create({
     ...typography.body,
     fontSize: 16,
     lineHeight: 24,
-    fontFamily: 'Lato_500Medium',
+    fontFamily: 'Roboto_500Medium',
     color: TRACKER_MUTED
   },
   heartInsightCard: {
@@ -2867,7 +2867,7 @@ const styles = StyleSheet.create({
   insightTitle: {
     ...typography.bodyStrong,
     fontSize: 14,
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     marginBottom: 4,
     color: '#000000'
   },
@@ -2877,7 +2877,7 @@ const styles = StyleSheet.create({
   insightCopy: {
     ...typography.body,
     fontSize: 12,
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     color: '#000000'
   },
   insightCopyDark: {

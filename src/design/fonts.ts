@@ -1,25 +1,25 @@
 /**
  * Locally bundled application typography. Keeping the assets in the repository
  * prevents a runtime network dependency and makes iOS and Android resolve the
- * same four approved Lato weights.
+ * same four approved Roboto weights.
  */
-export const latoFontAssets = {
-  Lato_400Regular: require('../assets/fonts/Lato-Regular.ttf'),
-  Lato_500Medium: require('../assets/fonts/Lato-Medium.ttf'),
-  Lato_600SemiBold: require('../assets/fonts/Lato-SemiBold.ttf'),
-  Lato_700Bold: require('../assets/fonts/Lato-Bold.ttf')
+export const robotoFontAssets = {
+  Roboto_400Regular: require('../assets/fonts/Roboto-Regular.ttf'),
+  Roboto_500Medium: require('../assets/fonts/Roboto-Medium.ttf'),
+  Roboto_600SemiBold: require('../assets/fonts/Roboto-SemiBold.ttf'),
+  Roboto_700Bold: require('../assets/fonts/Roboto-Bold.ttf')
 } as const;
 
-export const latoFontFamilies = {
-  regular: 'Lato_400Regular',
-  medium: 'Lato_500Medium',
-  semiBold: 'Lato_600SemiBold',
-  bold: 'Lato_700Bold'
+export const robotoFontFamilies = {
+  regular: 'Roboto_400Regular',
+  medium: 'Roboto_500Medium',
+  semiBold: 'Roboto_600SemiBold',
+  bold: 'Roboto_700Bold'
 } as const;
 
 /**
  * Brand-only typography. Baumans is intentionally not part of the application
- * default text stack: Lato remains the shared UI typeface.
+ * default text stack: Roboto remains the shared UI typeface.
  */
 export const baumansFontAssets = {
   Baumans_400Regular: require('../assets/fonts/Baumans-Regular.ttf')

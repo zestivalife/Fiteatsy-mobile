@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
   },
   closeText: {
     ...typography.caption,
-    fontFamily: 'Lato_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   searchInput: {
     borderRadius: radius.sm,
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   },
   selectedMark: {
     ...typography.caption,
-    fontFamily: 'Lato_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   emptyText: {
     ...typography.caption,

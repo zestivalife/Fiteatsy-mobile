@@ -20,8 +20,8 @@ describe('Medication presentation contracts', () => {
     const home = read('src/screens/home/HomeScreen.tsx');
 
     expect(home).toContain('medicationCardTitle');
-    expect(home).toContain("fontFamily: 'Lato_500Medium'");
-    expect(home).toContain("fontFamily: 'Lato_400Regular'");
+    expect(home).toContain("fontFamily: 'Roboto_500Medium'");
+    expect(home).toContain("fontFamily: 'Roboto_400Regular'");
     expect(home).toContain('Open medication logs.');
     expect(home).toContain("const font = {\n  regular: 'Exo_400Regular'");
     expect(home).toContain('const STAR_ORB_PATH');

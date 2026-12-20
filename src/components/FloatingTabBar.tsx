@@ -58,7 +58,7 @@ export const FloatingTabBar = ({ state, navigation }: BottomTabBarProps) => {
                       styles.label,
                       {
                         color: isFocused ? '#FFFFFF' : colors.textMuted,
-                        fontFamily: isFocused ? 'Lato_700Bold' : 'Lato_500Medium'
+                        fontFamily: isFocused ? 'Roboto_700Bold' : 'Roboto_500Medium'
                       }
                     ]}
                   >

@@ -98,23 +98,23 @@ const styles = StyleSheet.create({
     width: 64
   },
   title: {
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 32,
     lineHeight: 38
   },
   body: {
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 16,
     lineHeight: 24
   },
   detail: {
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 20,
     lineHeight: 26
   },
   link: {
     color: '#64D900',
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 15,
     textAlign: 'center'
   },
@@ -123,11 +123,11 @@ const styles = StyleSheet.create({
     marginTop: 4
   },
   breakupText: {
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 14
   },
   total: {
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 18,
     marginTop: 4
   }

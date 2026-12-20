@@ -11,10 +11,10 @@ import { NumericWheelPicker } from '../../components/NumericWheelPicker';
 import { hasDuplicateReminderTimes, normalizeMedicationStrength, strengthFromDosage, strengthUnitFromDosage, time12hTo24h, time24hTo12h } from '../../services/medicationFormService';
 
 const font = {
-  regular: 'Lato_400Regular',
-  medium: 'Lato_500Medium',
-  semiBold: 'Lato_600SemiBold',
-  bold: 'Lato_700Bold'
+  regular: 'Roboto_400Regular',
+  medium: 'Roboto_500Medium',
+  semiBold: 'Roboto_600SemiBold',
+  bold: 'Roboto_700Bold'
 };
 
 const medicationTheme = {

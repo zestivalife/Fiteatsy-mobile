@@ -1018,7 +1018,7 @@ const styles = StyleSheet.create({
   },
   medValue: {
     color: '#FFFFFF',
-    fontFamily: 'Lato_500Medium',
+    fontFamily: 'Roboto_500Medium',
     fontSize: 14,
     lineHeight: 17,
     textAlign: 'center'
@@ -1026,7 +1026,7 @@ const styles = StyleSheet.create({
   medLabel: {
     marginTop: 8,
     color: '#A7AFB8',
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 11,
     lineHeight: 13,
     textAlign: 'center',
@@ -1034,7 +1034,7 @@ const styles = StyleSheet.create({
   },
   medicationCardTitle: {
     color: '#FFFFFF',
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 12,
     lineHeight: 14
   },

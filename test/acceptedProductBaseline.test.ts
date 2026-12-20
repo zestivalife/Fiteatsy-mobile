@@ -33,25 +33,26 @@ describe('FITEATSY accepted product baseline regression contracts', () => {
     expect(navigation).not.toContain('LegacyMedication');
   });
 
-  it('FITEATSY_FOUNDATION_UI_CONTRACT keeps Lato globally, protected Exo Star Orb typography, and five canonical tabs', () => {
+  it('FITEATSY_FOUNDATION_UI_CONTRACT keeps Roboto globally, protected Exo Star Orb typography, and five canonical tabs', () => {
     const app = read('App.tsx');
     const navigation = read('src/navigation/AppNavigation.tsx');
     const tokens = read('src/design/tokens.ts');
     const home = read('src/screens/home/HomeScreen.tsx');
 
-    expect(app).toContain('latoFontAssets');
-    expect(tokens).toContain("fontFamily: 'Lato_");
+    expect(app).toContain('robotoFontAssets');
+    expect(tokens).toContain("fontFamily: 'Roboto_");
     expect(home).toContain("regular: 'Exo_400Regular'");
     ['Journey', 'Tracker', 'Nutrition', 'Care', 'Profile'].forEach((tab) => expect(navigation).toContain(`<Tab.Screen name="${tab}"`));
   });
 
-  it('FITEATSY_SPLASH_CONTRACT keeps a bounded decoder-free cold launch', () => {
+  it('FITEATSY_SPLASH_CONTRACT keeps a bounded, layered cinematic cold launch', () => {
     const splash = read('src/screens/auth/SplashScreen.tsx');
     const config = JSON.parse(read('app.json'));
 
     expect(splash).toContain('ZestivaWordmark');
-    expect(splash).not.toContain('expo-video');
-    expect(splash).not.toContain('.mp4');
+    expect(splash).toContain("from 'expo-video'");
+    expect(splash).toContain('SPLASH_BACKGROUND_VIDEO');
+    expect(splash).toContain("backgroundColor: 'rgba(0, 0, 0, 0.7)'");
     expect(splash).toContain('SPLASH_MIN_DURATION_MS = 3_500');
     expect(splash).toContain('SPLASH_MAX_DURATION_MS = 10_000');
     expect(config.expo.runtimeVersion).toBe('1.0.0-native-20260825-health-connect-d2');

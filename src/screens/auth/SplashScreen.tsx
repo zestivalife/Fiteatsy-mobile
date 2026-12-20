@@ -9,6 +9,7 @@ import {
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { ZestivaWordmark } from '../../components/ZestivaWordmark';
 import { baumansFontAssets } from '../../design/fonts';
 import { RootStackParamList } from '../../navigation/types';
@@ -22,6 +23,7 @@ export const SPLASH_MAX_DURATION_MS = 10_000;
 export const SPLASH_MIN_DURATION_MS = 3_500;
 const EXIT_FADE_DURATION = 320;
 const LOGO_ANIMATION_DURATION = 640;
+const SPLASH_BACKGROUND_VIDEO = require('../../assets/videos/zestiva-splash.mp4');
 
 export const SplashScreen = ({ navigation }: Props) => {
   const { isAuthenticated, bootstrapped, onboardingStatus, onboardingResumeStep, authSession, wearableSetupCompleted } = useAppContext();
@@ -29,12 +31,17 @@ export const SplashScreen = ({ navigation }: Props) => {
   const { width, height } = useWindowDimensions();
   const [exitRequested, setExitRequested] = useState(false);
   const [forceExit, setForceExit] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [motionPreferenceResolved, setMotionPreferenceResolved] = useState(false);
   const [minimumDurationElapsed, setMinimumDurationElapsed] = useState(false);
   const navigated = useRef(false);
   const screenOpacity = useRef(new Animated.Value(1)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
+  const player = useVideoPlayer(SPLASH_BACKGROUND_VIDEO, (videoPlayer) => {
+    videoPlayer.loop = true;
+    videoPlayer.muted = true;
+  });
 
   const requestExit = useCallback((forced = false) => {
     if (forced) setForceExit(true);
@@ -138,6 +145,24 @@ export const SplashScreen = ({ navigation }: Props) => {
     };
   }, []);
 
+  useEffect(() => {
+    const subscription = player.addListener('statusChange', ({ status }) => {
+      if (status === 'error') setVideoFailed(true);
+    });
+
+    return () => subscription.remove();
+  }, [player]);
+
+  useEffect(() => {
+    if (!motionPreferenceResolved || reducedMotion || videoFailed) {
+      player.pause();
+      return undefined;
+    }
+
+    player.play();
+    return () => player.pause();
+  }, [motionPreferenceResolved, player, reducedMotion, videoFailed]);
+
   const wordmarkReady = baumansLoaded && motionPreferenceResolved;
 
   useEffect(() => {
@@ -198,11 +223,22 @@ export const SplashScreen = ({ navigation }: Props) => {
   ]);
 
   const logoWidth = Math.min(width * 0.72, 480);
-  const logoTop = Math.max(height * 0.16, 96);
+  const logoHeight = logoWidth * (108 / 360);
+  const logoTop = Math.max(0, (height - logoHeight) / 2);
 
   return (
     <Animated.View style={[styles.screen, { opacity: screenOpacity }]}>
       <StatusBar style="light" translucent backgroundColor="transparent" />
+      {!reducedMotion && !videoFailed ? (
+        <VideoView
+          style={styles.video}
+          player={player}
+          contentFit="cover"
+          nativeControls={false}
+          surfaceType="textureView"
+        />
+      ) : null}
+      <Animated.View pointerEvents="none" style={styles.videoOverlay} />
       <Animated.View
         pointerEvents="none"
         style={[
@@ -226,9 +262,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     overflow: 'hidden'
   },
+  video: {
+    ...StyleSheet.absoluteFillObject
+  },
+  videoOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)'
+  },
   logo: {
     position: 'absolute',
     alignSelf: 'center',
-    aspectRatio: 360 / 108
+    aspectRatio: 360 / 108,
+    zIndex: 1
   }
 });

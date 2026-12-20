@@ -11,7 +11,7 @@ import {
   Exo_600SemiBold,
   Exo_700Bold
 } from '@expo-google-fonts/exo';
-import { baumansFontAssets, latoFontAssets, latoFontFamilies } from './src/design/fonts';
+import { baumansFontAssets, robotoFontAssets, robotoFontFamilies } from './src/design/fonts';
 import { AppNavigation } from './src/navigation/AppNavigation';
 import { AppProvider, useAppContext } from './src/state/AppContext';
 import { getThemeColors } from './src/design/tokens';
@@ -39,11 +39,11 @@ const configureGlobalTypography = (textColor: string) => {
 
   GlobalText.defaultProps = {
     ...GlobalText.defaultProps,
-    style: [originalTextDefaultStyle, { fontFamily: latoFontFamilies.regular, color: textColor }]
+    style: [originalTextDefaultStyle, { fontFamily: robotoFontFamilies.regular, color: textColor }]
   };
   GlobalTextInput.defaultProps = {
     ...GlobalTextInput.defaultProps,
-    style: [originalTextInputDefaultStyle, { fontFamily: latoFontFamilies.regular }]
+    style: [originalTextInputDefaultStyle, { fontFamily: robotoFontFamilies.regular }]
   };
   appliedTextColor = textColor;
   return true;
@@ -58,7 +58,7 @@ const Root = ({ fontsLoaded, fontError }: { fontsLoaded: boolean; fontError: Err
   useEffect(() => {
     if (fontError) {
       if (reportedFontError.current !== fontError) {
-        console.warn('[Typography] Lato font registration failed; continuing with the existing system-compatible text rendering.', fontError.message);
+        console.warn('[Typography] Roboto font registration failed; continuing with the existing system-compatible text rendering.', fontError.message);
         reportedFontError.current = fontError;
       }
       return;
@@ -83,7 +83,7 @@ export default function App() {
     Exo_600SemiBold,
     Exo_700Bold,
     ...baumansFontAssets,
-    ...latoFontAssets,
+    ...robotoFontAssets,
     ...Ionicons.font,
     ...MaterialCommunityIcons.font
   });

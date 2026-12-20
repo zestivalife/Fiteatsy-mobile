@@ -2,6 +2,17 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 
+jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: 'Svg',
+  Defs: 'Defs',
+  LinearGradient: 'LinearGradient',
+  Stop: 'Stop',
+  Text: 'SvgText'
+}));
+
+import { getZestivaGradientCoordinates } from '../src/components/ZestivaWordmark';
+
 const source = fs.readFileSync(
   path.join(process.cwd(), 'src/screens/auth/SplashScreen.tsx'),
   'utf8'
@@ -53,12 +64,20 @@ const podfileLock = fs.readFileSync(
   'utf8'
 );
 
-describe('bounded static app intro contract', () => {
-  it('uses the type-rendered Zestiva wordmark without activating a native video decoder', () => {
+describe('cinematic app intro contract', () => {
+  it('layers the local splash video below an exact black overlay and the type-rendered wordmark', () => {
+    const videoPath = path.join(process.cwd(), 'src/assets/videos/zestiva-splash.mp4');
+
     expect(source).toContain('ZestivaWordmark');
-    expect(source).not.toContain('expo-video');
-    expect(source).not.toContain('VideoView');
-    expect(source).not.toContain('.mp4');
+    expect(source).toContain("from 'expo-video'");
+    expect(source).toContain("require('../../assets/videos/zestiva-splash.mp4')");
+    expect(source).toContain('<VideoView');
+    expect(source).toContain('contentFit="cover"');
+    expect(source).toContain('surfaceType="textureView"');
+    expect(source).toContain("backgroundColor: 'rgba(0, 0, 0, 0.7)'");
+    expect(source.indexOf('<VideoView')).toBeLessThan(source.indexOf('styles.videoOverlay'));
+    expect(source.indexOf('styles.videoOverlay')).toBeLessThan(source.indexOf('<ZestivaWordmark'));
+    expect(fs.statSync(videoPath).size).toBeLessThan(2 * 1024 * 1024);
     expect(source).toContain("backgroundColor: '#000000'");
   });
 
@@ -72,6 +91,9 @@ describe('bounded static app intro contract', () => {
     expect(source).toContain('const wordmarkReady = baumansLoaded && motionPreferenceResolved;');
     expect(source).toContain('if (!wordmarkReady) return undefined;');
     expect(source).toContain('{wordmarkReady ? <ZestivaWordmark');
+    expect(source).toContain("player.addListener('statusChange'");
+    expect(source).toContain("if (status === 'error') setVideoFailed(true);");
+    expect(source).toContain('player.pause()');
   });
 
   it('preserves every canonical post-startup route', () => {
@@ -133,12 +155,29 @@ describe('bounded static app intro contract', () => {
     expect(wordmark).toContain('ZESTIVA_GRADIENT_LOOP_MS = 5_000');
     expect(wordmark).toContain('Animated.loop');
     expect(wordmark).toContain('animation.stop()');
+    expect(wordmark).toContain('progress.addListener');
+    expect(wordmark).toContain('progress.removeListener(listenerId)');
     expect(wordmark).toContain('fontFamily={baumansFontFamilies.regular}');
     expect(wordmark).toContain('Zestiva');
     expect(wordmark).toContain('LIFE');
     for (const color of ['#FFB5C5', '#FFD0B0', '#FFF0B5', '#B9EFD0', '#B8E5FA', '#C5C4FA', '#E6C2F5']) {
       expect(wordmark).toContain(color);
     }
+  });
+
+  it('executes the non-degenerate triangular gradient coordinates over one five-second cycle', () => {
+    const topCentre = getZestivaGradientCoordinates(0);
+    const bottomRight = getZestivaGradientCoordinates(1 / 3);
+    const bottomLeft = getZestivaGradientCoordinates(2 / 3);
+    const complete = getZestivaGradientCoordinates(1);
+
+    expect(topCentre).toEqual({ x1: 180, y1: 0, x2: 180, y2: 108 });
+    expect(bottomRight).toEqual({ x1: 360, y1: 108, x2: 0, y2: 0 });
+    expect(bottomLeft).toEqual({ x1: 0, y1: 108, x2: 360, y2: 0 });
+    expect(complete).toEqual(topCentre);
+    [topCentre, bottomRight, bottomLeft].forEach(({ x1, y1, x2, y2 }) => {
+      expect(x1 === x2 && y1 === y2).toBe(false);
+    });
   });
 
   it('starts the minimum visible duration only after Baumans is ready', () => {

@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   },
   kicker: {
     ...typography.caption,
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     letterSpacing: 0.8,
     textTransform: 'uppercase'
   },

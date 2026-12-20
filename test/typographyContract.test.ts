@@ -52,22 +52,22 @@ describe('Zestiva typography contract', () => {
     (mockTextInput as typeof mockTextInput & { defaultProps?: unknown }).defaultProps = undefined;
   });
 
-  it('coordinates global typography only after Lato registration, preserves explicit visual fonts, and fails open on a registration error', () => {
+  it('coordinates global typography only after Roboto registration, preserves explicit visual fonts, and fails open on a registration error', () => {
     const app = fs.readFileSync(path.resolve(__dirname, '../App.tsx'), 'utf8');
 
     expect(app).toContain('const [fontsLoaded, fontError] = useFonts({');
     expect(app).toContain('if (!fontsLoaded) return;');
     expect(app).toContain('if (fontError) {');
-    expect(app).toContain("console.warn('[Typography] Lato font registration failed");
+    expect(app).toContain("console.warn('[Typography] Roboto font registration failed");
     expect(app).toContain('if (configureGlobalTypography(palette.textPrimary)) requestTypographyRender();');
-    expect(app).toContain('style: [originalTextDefaultStyle, { fontFamily: latoFontFamilies.regular, color: textColor }]');
-    expect(app).toContain('style: [originalTextInputDefaultStyle, { fontFamily: latoFontFamilies.regular }]');
+    expect(app).toContain('style: [originalTextDefaultStyle, { fontFamily: robotoFontFamilies.regular, color: textColor }]');
+    expect(app).toContain('style: [originalTextInputDefaultStyle, { fontFamily: robotoFontFamilies.regular }]');
     expect(app).not.toContain('hasConfiguredGlobalFont');
     expect(app).not.toContain('if (fontsLoaded &&');
     expect(app).toContain('<Root fontsLoaded={fontsLoaded} fontError={fontError} />');
   });
 
-  it('applies Lato defaults after a successful registration without remounting the provider tree or accumulating defaults', () => {
+  it('applies Roboto defaults after a successful registration without remounting the provider tree or accumulating defaults', () => {
     const ReactRuntime = require('react') as typeof React;
     const TestRendererRuntime = require('react-test-renderer') as typeof import('react-test-renderer');
     let App: React.ComponentType;
@@ -86,10 +86,10 @@ describe('Zestiva typography contract', () => {
     expect((mockTextInput as typeof mockTextInput & { defaultProps?: { style?: unknown[] } }).defaultProps?.style).toHaveLength(2);
     expect((React.createElement(mockText, {}) as React.ReactElement<{ style?: unknown }>).props.style).toEqual([
       undefined,
-      { fontFamily: 'Lato_400Regular', color: getThemeColors('dark').textPrimary }
+      { fontFamily: 'Roboto_400Regular', color: getThemeColors('dark').textPrimary }
     ]);
     expect((React.createElement(mockText, { style: { fontFamily: 'Exo_700Bold', fontSize: 24 } }) as React.ReactElement<{ style?: unknown }>).props.style).toEqual({ fontFamily: 'Exo_700Bold', fontSize: 24 });
-    expect((React.createElement(mockTextInput, { style: { fontFamily: 'Lato_700Bold', fontSize: 16 } }) as React.ReactElement<{ style?: unknown }>).props.style).toEqual({ fontFamily: 'Lato_700Bold', fontSize: 16 });
+    expect((React.createElement(mockTextInput, { style: { fontFamily: 'Roboto_700Bold', fontSize: 16 } }) as React.ReactElement<{ style?: unknown }>).props.style).toEqual({ fontFamily: 'Roboto_700Bold', fontSize: 16 });
 
     TestRendererRuntime.act(() => renderer!.update(ReactRuntime.createElement(App!)));
     expect((mockText as typeof mockText & { defaultProps?: { style?: unknown[] } }).defaultProps?.style).toHaveLength(2);
@@ -98,12 +98,12 @@ describe('Zestiva typography contract', () => {
     TestRendererRuntime.act(() => renderer!.update(ReactRuntime.createElement(App!)));
     expect((React.createElement(mockText, {}) as React.ReactElement<{ style?: unknown }>).props.style).toEqual([
       undefined,
-      { fontFamily: 'Lato_400Regular', color: getThemeColors('light').textPrimary }
+      { fontFamily: 'Roboto_400Regular', color: getThemeColors('light').textPrimary }
     ]);
     expect((mockText as typeof mockText & { defaultProps?: { style?: unknown[] } }).defaultProps?.style).toHaveLength(2);
   });
 
-  it('does not initialise Lato defaults when registration fails and records a safe diagnostic once', () => {
+  it('does not initialise Roboto defaults when registration fails and records a safe diagnostic once', () => {
     const ReactRuntime = require('react') as typeof React;
     const TestRendererRuntime = require('react-test-renderer') as typeof import('react-test-renderer');
     const warning = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -118,18 +118,18 @@ describe('Zestiva typography contract', () => {
     expect((mockTextInput as typeof mockTextInput & { defaultProps?: unknown }).defaultProps).toBeUndefined();
     expect(warning).toHaveBeenCalledTimes(1);
     expect(warning).toHaveBeenCalledWith(
-      '[Typography] Lato font registration failed; continuing with the existing system-compatible text rendering.',
+      '[Typography] Roboto font registration failed; continuing with the existing system-compatible text rendering.',
       'registration failed'
     );
     warning.mockRestore();
   });
 
-  it('uses Lato for every explicit app-text font family outside protected visualisations', () => {
+  it('uses Roboto for every explicit app-text font family outside protected visualisations', () => {
     const violations = runtimeSourceFiles(sourceRoot).flatMap((file) => {
       if (protectedExoVisuals.has(file)) return [];
       const source = fs.readFileSync(file, 'utf8');
       return [...source.matchAll(/fontFamily:\s*['"]([^'"]+)['"]/g)]
-        .filter((match) => !match[1].startsWith('Lato_'))
+        .filter((match) => !match[1].startsWith('Roboto_'))
         .map((match) => `${path.relative(sourceRoot, file)}: ${match[1]}`);
     });
     expect(violations).toEqual([]);
@@ -144,7 +144,7 @@ describe('Zestiva typography contract', () => {
     expect(protectedFiles.slice(1).every((source) => source.includes("fontFamily: 'Exo_"))).toBe(true);
   });
 
-  it('applies Lato to the explicitly authorised standard Tracker text only', () => {
+  it('applies Roboto to the explicitly authorised standard Tracker text only', () => {
     const tracker = fs.readFileSync(path.join(sourceRoot, 'screens/home/TrackerScreen.tsx'), 'utf8');
     const detail = fs.readFileSync(path.join(sourceRoot, 'screens/home/TrackerDetailScreen.tsx'), 'utf8');
 
@@ -160,43 +160,43 @@ describe('Zestiva typography contract', () => {
       "insightCopy: {"
     ].forEach((style) => expect(tracker).toContain(style));
     expect(tracker).not.toContain("rangeText: {");
-    expect(tracker).toContain("fontFamily: 'Lato_700Bold'");
-    expect(tracker).toContain("fontFamily: 'Lato_600SemiBold'");
-    expect(tracker).toContain("fontFamily: 'Lato_500Medium'");
-    expect(tracker).toContain("fontFamily: 'Lato_400Regular'");
+    expect(tracker).toContain("fontFamily: 'Roboto_700Bold'");
+    expect(tracker).toContain("fontFamily: 'Roboto_600SemiBold'");
+    expect(tracker).toContain("fontFamily: 'Roboto_500Medium'");
+    expect(tracker).toContain("fontFamily: 'Roboto_400Regular'");
     expect(detail).toContain("title: {");
     expect(detail).toContain("subtitle: {");
     expect(detail).toContain("sectionTitle: {");
-    expect(detail).toContain("fontFamily: 'Lato_700Bold'");
+    expect(detail).toContain("fontFamily: 'Roboto_700Bold'");
   });
 
-  it('defines the complete semantic Lato scale', () => {
+  it('defines the complete semantic Roboto scale', () => {
     const roles = [
       'display', 'screenTitle', 'screenSubtitle', 'sectionTitle', 'cardTitle', 'body', 'bodyMedium',
       'bodySmall', 'subtext', 'label', 'caption', 'button', 'tab', 'badge', 'metric', 'metricSmall',
       'navigationLabel'
     ];
     roles.forEach((role) => {
-      expect(typography[role]?.fontFamily).toMatch(/^Lato_/);
+      expect(typography[role]?.fontFamily).toMatch(/^Roboto_/);
       expect(typography[role]?.fontSize).toBeGreaterThan(0);
       expect(typography[role]?.lineHeight).toBeGreaterThan(typography[role]?.fontSize as number);
     });
   });
 
   it('matches the Foundation V1 semantic type specification exactly', () => {
-    expect(typography.screenTitle).toMatchObject({ fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 22 });
-    expect(typography.sectionTitle).toMatchObject({ fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 22 });
-    expect(typography.cardTitle).toMatchObject({ fontFamily: 'Lato_600SemiBold', fontSize: 14, lineHeight: 20 });
-    expect(typography.body).toMatchObject({ fontFamily: 'Lato_400Regular', fontSize: 14, lineHeight: 20 });
-    expect(typography.bodyMedium).toMatchObject({ fontFamily: 'Lato_500Medium', fontSize: 14, lineHeight: 20 });
-    expect(typography.subtext).toMatchObject({ fontFamily: 'Lato_400Regular', fontSize: 12, lineHeight: 17 });
-    expect(typography.label).toMatchObject({ fontFamily: 'Lato_500Medium', fontSize: 12, lineHeight: 17 });
-    expect(typography.caption).toMatchObject({ fontFamily: 'Lato_400Regular', fontSize: 12, lineHeight: 17 });
-    expect(typography.button).toMatchObject({ fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 20 });
-    expect(typography.tab).toMatchObject({ fontFamily: 'Lato_600SemiBold', fontSize: 14, lineHeight: 18 });
-    expect(typography.badge).toMatchObject({ fontFamily: 'Lato_600SemiBold', fontSize: 11, lineHeight: 14 });
-    expect(typography.metric).toMatchObject({ fontFamily: 'Lato_700Bold', fontSize: 24, lineHeight: 30 });
-    expect(typography.metricSmall).toMatchObject({ fontFamily: 'Lato_600SemiBold', fontSize: 16, lineHeight: 22 });
-    expect(typography.navigationLabel).toMatchObject({ fontFamily: 'Lato_500Medium', fontSize: 12, lineHeight: 15 });
+    expect(typography.screenTitle).toMatchObject({ fontFamily: 'Roboto_600SemiBold', fontSize: 16, lineHeight: 22 });
+    expect(typography.sectionTitle).toMatchObject({ fontFamily: 'Roboto_600SemiBold', fontSize: 16, lineHeight: 22 });
+    expect(typography.cardTitle).toMatchObject({ fontFamily: 'Roboto_600SemiBold', fontSize: 14, lineHeight: 20 });
+    expect(typography.body).toMatchObject({ fontFamily: 'Roboto_400Regular', fontSize: 14, lineHeight: 20 });
+    expect(typography.bodyMedium).toMatchObject({ fontFamily: 'Roboto_500Medium', fontSize: 14, lineHeight: 20 });
+    expect(typography.subtext).toMatchObject({ fontFamily: 'Roboto_400Regular', fontSize: 12, lineHeight: 17 });
+    expect(typography.label).toMatchObject({ fontFamily: 'Roboto_500Medium', fontSize: 12, lineHeight: 17 });
+    expect(typography.caption).toMatchObject({ fontFamily: 'Roboto_400Regular', fontSize: 12, lineHeight: 17 });
+    expect(typography.button).toMatchObject({ fontFamily: 'Roboto_600SemiBold', fontSize: 16, lineHeight: 20 });
+    expect(typography.tab).toMatchObject({ fontFamily: 'Roboto_600SemiBold', fontSize: 14, lineHeight: 18 });
+    expect(typography.badge).toMatchObject({ fontFamily: 'Roboto_600SemiBold', fontSize: 11, lineHeight: 14 });
+    expect(typography.metric).toMatchObject({ fontFamily: 'Roboto_700Bold', fontSize: 24, lineHeight: 30 });
+    expect(typography.metricSmall).toMatchObject({ fontFamily: 'Roboto_600SemiBold', fontSize: 16, lineHeight: 22 });
+    expect(typography.navigationLabel).toMatchObject({ fontFamily: 'Roboto_500Medium', fontSize: 12, lineHeight: 15 });
   });
 });

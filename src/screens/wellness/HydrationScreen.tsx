@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   },
   highlight: {
     color: '#60AF00',
-    fontFamily: 'Lato_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   targetText: {
     ...typography.caption,

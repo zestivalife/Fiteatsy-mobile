@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     gap: 4
   },
   backText: {
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 15
   },
   hero: {
@@ -161,19 +161,19 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     color: '#5FC100',
-    fontFamily: 'Lato_500Medium',
+    fontFamily: 'Roboto_500Medium',
     fontSize: 12,
     lineHeight: 17,
     letterSpacing: 1.2,
     textTransform: 'uppercase'
   },
   title: {
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
   body: {
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   avatarText: {
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 24
   },
   consultantMeta: {
@@ -206,12 +206,12 @@ const styles = StyleSheet.create({
     gap: 4
   },
   consultantName: {
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 14,
     lineHeight: 20
   },
   consultantDetail: {
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 12,
     lineHeight: 17
   },
@@ -223,17 +223,17 @@ const styles = StyleSheet.create({
   },
   pendingTitle: {
     color: colors.warning,
-    fontFamily: 'Lato_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 14
   },
   pendingText: {
     color: '#F3E2B0',
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 13,
     lineHeight: 18
   },
   sectionTitle: {
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
@@ -249,19 +249,19 @@ const styles = StyleSheet.create({
     paddingVertical: 11
   },
   windowText: {
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 14,
     lineHeight: 18
   },
   successText: {
     color: colors.success,
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 13,
     lineHeight: 18
   },
   errorText: {
     color: colors.danger,
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 13,
     lineHeight: 18
   },
@@ -278,12 +278,12 @@ const styles = StyleSheet.create({
     gap: 4
   },
   planButtonTitle: {
-    fontFamily: 'Lato_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 14,
     lineHeight: 20
   },
   planButtonBody: {
-    fontFamily: 'Lato_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 12,
     lineHeight: 17
   }
