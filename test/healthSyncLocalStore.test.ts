@@ -21,7 +21,11 @@ import { acknowledgeLocalObservations, countPendingLocalObservations, markLocalH
   discardObsoletePendingActivityUploads,
   readLocalHealthBootstrapSnapshot } from '../src/services/healthSyncLocalStore';
 import { calculateCanonicalHealthIntelligence } from '../src/services/localHealthIntelligence';
-import { migrateLegacyHealthStorage } from '../src/services/healthSyncShardedStore';
+import {
+  HEALTH_STORAGE_NATIVE_WRITE_MAX_BYTES,
+  HEALTH_STORAGE_NATIVE_WRITE_MAX_ENTRIES,
+  migrateLegacyHealthStorage
+} from '../src/services/healthSyncShardedStore';
 
 const observation = (value: number, deleted = false, recordId = 'record-1') => ({
   metricType: 'steps', value, unit: deleted ? 'deleted' : 'count',
@@ -167,6 +171,8 @@ describe('durable local health sync store', () => {
     mockStorage.set(`@fiteatsy/health-sync-local-v2:${scope}`, archive);
     const originalParse = JSON.parse;
     const parsedLengths: number[] = [];
+    const storage = require('@react-native-async-storage/async-storage').default;
+    storage.multiSet.mockClear();
     JSON.parse = ((value: string) => {
       parsedLengths.push(value.length);
       return originalParse(value);
@@ -181,6 +187,13 @@ describe('durable local health sync store', () => {
     }
     expect(mockStorage.get(`@fiteatsy/health-sync-local-v2:${scope}`)).toBe(archive);
     expect(parsedLengths.reduce((largest, length) => Math.max(largest, length), 0)).toBeLessThan(512 * 1024);
+    const nativeWriteBatches = storage.multiSet.mock.calls.map((call: [[string, string][]]) => call[0]);
+    expect(nativeWriteBatches.length).toBeGreaterThan(0);
+    nativeWriteBatches.forEach((batch: [string, string][]) => {
+      expect(batch.length).toBeLessThanOrEqual(HEALTH_STORAGE_NATIVE_WRITE_MAX_ENTRIES);
+      expect(batch.reduce((bytes, [key, value]) => bytes + key.length + value.length, 0))
+        .toBeLessThanOrEqual(HEALTH_STORAGE_NATIVE_WRITE_MAX_BYTES);
+    });
   }, 120_000);
 
   it('resumes an interrupted migration without losing source-pending records', async () => {
@@ -196,19 +209,19 @@ describe('durable local health sync store', () => {
     const archive = JSON.stringify({ records });
     mockStorage.set(`@fiteatsy/health-sync-local-v2:${scope}`, archive);
     const storage = require('@react-native-async-storage/async-storage').default;
-    const originalSetItem = storage.setItem.getMockImplementation();
+    const originalMultiSet = storage.multiSet.getMockImplementation();
     let interrupted = false;
-    storage.setItem.mockImplementation(async (key: string, value: string) => {
-      if (!interrupted && key.includes('health-history-v3:') && !key.includes(':manifest:')) {
+    storage.multiSet.mockImplementation(async (entries: [string, string][]) => {
+      if (!interrupted && entries.some(([key]) => key.includes('health-history-v3:') && !key.includes(':manifest:'))) {
         interrupted = true;
         throw new Error('simulated_interruption');
       }
-      mockStorage.set(key, value);
+      entries.forEach(([key, value]) => mockStorage.set(key, value));
     });
     try {
       await expect(migrateLegacyHealthStorage(scope, 0)).rejects.toThrow('simulated_interruption');
     } finally {
-      storage.setItem.mockImplementation(originalSetItem);
+      storage.multiSet.mockImplementation(originalMultiSet);
     }
     const manifest = await migrateLegacyHealthStorage(scope, 0);
     expect(manifest.state).toBe('COMMITTED');

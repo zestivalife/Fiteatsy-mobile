@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, InteractionManager } from 'react-native';
 import { useAppContext } from '../state/AppContext';
 import type { HealthObservationDraft } from '../types';
 import { HEALTH_METRIC_REGISTRY, type HealthMetricDefinition } from './healthMetricRegistry';
@@ -15,6 +15,7 @@ import {
   type HealthSyncStatus,
   HealthSyncPostUploadRefreshError,
   HealthSyncUploadPendingError,
+  prepareLocalHealthStorage,
   runHealthSync,
   wellnessFromCanonicalAggregates
 } from './healthSyncManager';
@@ -273,6 +274,10 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const currentSyncScope = useRef<string | null>(null);
   const syncLocalMetricsRef = useRef<((options?: { forceSourceBackfill?: boolean; liveOnly?: boolean }) => Promise<void>) | null>(null);
   const automaticallySyncedScope = useRef<string|null>(null);
+  const storageReadyScope = useRef<string | null>(null);
+  const storagePreparationByScope = useRef(new Map<string, Promise<void>>());
+  const storagePreparationQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingStorageSyncOptions = useRef<{ pending: boolean; options: { forceSourceBackfill?: boolean; liveOnly?: boolean } }>({ pending: false, options: {} });
   const forceBackfill = useRef(false);
   const connectionIdOverride = useRef<string | null>(null);
   const [providerState, setProviderState] = useState<HealthProviderState>('AVAILABLE');
@@ -286,6 +291,8 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const [message, setMessage] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<HealthSyncResult['diagnostics']>([]);
   const [localHydrated, setLocalHydrated] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageReadinessAttempt, setStorageReadinessAttempt] = useState(0);
   const [pendingUploadCount, setPendingUploadCount] = useState(0);
   const [canonicalIntelligence, setCanonicalIntelligence] = useState<LocalCanonicalHealthSnapshot | null>(null);
   const [candidateIntelligence,setCandidateIntelligence]=useState<ReturnType<typeof candidateResponseToHomeSnapshot>>(null);
@@ -383,8 +390,47 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
       : locallyAvailable ? 'AVAILABLE' : 'UNAVAILABLE');
   }, [adapter, applyStarOrbSnapshot]);
 
+  const queueStorageReadinessRetry = useCallback((options: { forceSourceBackfill?: boolean; liveOnly?: boolean } = {}) => {
+    const pending = pendingStorageSyncOptions.current;
+    pendingStorageSyncOptions.current = {
+      pending: true,
+      options: {
+        forceSourceBackfill: Boolean(pending.options.forceSourceBackfill || options.forceSourceBackfill),
+        // A requested full read must never be narrowed to a live-only retry.
+        liveOnly: pending.options.liveOnly === false || options.liveOnly === false
+          ? false : Boolean(pending.options.liveOnly || options.liveOnly)
+      }
+    };
+    setStorageReadinessAttempt((attempt) => attempt + 1);
+  }, []);
+
+  const prepareStorageWhenIdle = useCallback((scope: string) => {
+    const existing = storagePreparationByScope.current.get(scope);
+    if (existing) return existing;
+    // Account changes must not begin a second native migration while the
+    // prior account still owns an AsyncStorage write operation.  Failures do
+    // not poison the queue: a later requested retry remains possible.
+    const preparation = storagePreparationQueue.current
+      .catch(() => undefined)
+      .then(() => prepareLocalHealthStorage(scope))
+      .then(() => undefined);
+    storagePreparationByScope.current.set(scope, preparation);
+    storagePreparationQueue.current = preparation.catch(() => undefined);
+    void preparation.then(
+      () => { if (storagePreparationByScope.current.get(scope) === preparation) storagePreparationByScope.current.delete(scope); },
+      () => { if (storagePreparationByScope.current.get(scope) === preparation) storagePreparationByScope.current.delete(scope); }
+    );
+    return preparation;
+  }, []);
+
   const syncLocalMetrics = useCallback(async (options: { forceSourceBackfill?: boolean; liveOnly?: boolean } = {}) => {
     if (!authSession || !localScope) return;
+    if (!storageReady || storageReadyScope.current !== localScope) {
+      queueStorageReadinessRetry(options);
+      setUploadState('PENDING');
+      setMessage('Preparing secure local health storage. Existing data remains protected.');
+      return;
+    }
     const requestedGeneration=++syncGeneration.current;
     if (inFlight.current) {
       refreshQueued.current = true;
@@ -441,7 +487,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         provider: adapter.platform,
         trigger: 'MANUAL',
         localScope
-      } : undefined, { ...options, localScope, onLocalComplete: applyLocalCompletion });
+      } : undefined, { ...options, localScope, storageReady: true, onLocalComplete: applyLocalCompletion });
       if (!mounted.current || !canPublishHealthSyncResult({
         requestScope: localScope,
         currentScope: currentSyncScope.current,
@@ -562,7 +608,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         setTimeout(() => void syncLocalMetricsRef.current?.(nextOptions), 0);
       }
     }
-  }, [adapter, authSession, localScope, mergeLocalObservations, mergePresentationObservations, refreshRemoteSnapshot, setSelectedDeviceId, setWellness, sourceName, status, wellness]);
+  }, [adapter, authSession, localScope, mergeLocalObservations, mergePresentationObservations, queueStorageReadinessRetry, refreshRemoteSnapshot, setSelectedDeviceId, setWellness, sourceName, status, storageReady, wellness]);
   syncLocalMetricsRef.current = syncLocalMetrics;
 
   const requestAccess = useCallback(async () => {
@@ -627,6 +673,9 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     hydratedSnapshotScope.current = localScope;
     connectionIdOverride.current = null;
     if (!preserveSameAccount) {
+      storageReadyScope.current = null;
+      pendingStorageSyncOptions.current = { pending: false, options: {} };
+      setStorageReady(false);
       setObservations([]);
       setPresentationObservations([]);
       setActivity([]);
@@ -685,11 +734,39 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     });
   }, [aggregates, localHydrated, localScope, onboarding?.gender, onboarding?.sleepGoalHours]);
 
+  useEffect(() => {
+    if (!localHydrated || !localScope || !authSession || storageReadyScope.current === localScope) return;
+    let active = true;
+    // Wait until the existing navigation/animation interaction queue is idle.
+    // This is a readiness boundary, not a timer: startup can reach its current
+    // destination while the retained archive is prepared separately.
+    const task = InteractionManager.runAfterInteractions(() => {
+      void prepareStorageWhenIdle(localScope)
+        .then(() => {
+          if (!active || !mounted.current || currentSyncScope.current !== localScope) return;
+          storageReadyScope.current = localScope;
+          setStorageReady(true);
+        })
+        .catch(() => {
+          if (!active || !mounted.current || currentSyncScope.current !== localScope) return;
+          setUploadState('PENDING');
+          setMessage('Health storage is preparing securely. Existing data remains protected.');
+        });
+    });
+    return () => {
+      active = false;
+      task.cancel();
+    };
+  }, [authSession, localHydrated, localScope, prepareStorageWhenIdle, storageReadinessAttempt]);
+
   useEffect(()=>{
-    if(!localHydrated||!localScope||!authSession||automaticallySyncedScope.current===localScope)return;
+    if(!localHydrated||!storageReady||!localScope||!authSession||automaticallySyncedScope.current===localScope)return;
     automaticallySyncedScope.current=localScope;
-    void syncLocalMetrics({liveOnly:true});
-  },[authSession,localHydrated,localScope,syncLocalMetrics]);
+    const pending = pendingStorageSyncOptions.current;
+    pendingStorageSyncOptions.current = { pending: false, options: {} };
+    if (pending.pending) void syncLocalMetrics(pending.options);
+    else void syncLocalMetrics({liveOnly:true});
+  },[authSession,localHydrated,localScope,storageReady,syncLocalMetrics]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -699,10 +776,14 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
       foregroundRefreshAt.current = now;
       const shouldBackfill = awaitingPermissionReturn.current || forceBackfill.current;
       awaitingPermissionReturn.current = false;
+      if (!storageReady || storageReadyScope.current !== localScope) {
+        queueStorageReadinessRetry({ forceSourceBackfill: shouldBackfill, liveOnly: !shouldBackfill });
+        return;
+      }
       void syncLocalMetrics({ forceSourceBackfill: shouldBackfill,liveOnly:!shouldBackfill });
     });
     return () => subscription.remove();
-  }, [syncLocalMetrics]);
+  }, [localScope, queueStorageReadinessRetry, storageReady, syncLocalMetrics]);
 
   const latestByMetric = useMemo(() => buildPresentedHealthObservations(observations,presentationObservations,aggregates),
     [aggregates,observations,presentationObservations]);

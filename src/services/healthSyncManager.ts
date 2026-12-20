@@ -211,6 +211,15 @@ export type HealthSyncActivity = {
 export const getHealthSyncActivity = (limit = 10) =>
   apiFetch<{items:HealthSyncActivity[]}>(`/v1/health/sync-runs?limit=${encodeURIComponent(String(limit))}`);
 
+/**
+ * Storage migration is intentionally owned by the existing health-sync
+ * pipeline, but startup callers must establish readiness before beginning a
+ * native provider read.  The retained V1/V2 archive remains intact until this
+ * succeeds and V3 activation is committed.
+ */
+export const prepareLocalHealthStorage = (scope: string) =>
+  migrateLegacyHealthStorage(scope, -new Date().getTimezoneOffset());
+
 export const runHealthSync = async (
   appId: HealthAppId,
   previousWellness: WellnessSnapshot,
@@ -219,6 +228,7 @@ export const runHealthSync = async (
     forceSourceBackfill?: boolean;
     liveOnly?: boolean;
     localScope?: string;
+    storageReady?: boolean;
     onLocalComplete?: (result: {
       payload: WearableSyncPayload;
       observations: HealthObservationDraft[];
@@ -238,9 +248,9 @@ export const runHealthSync = async (
     // Local source access is the first I/O boundary. A backend checkpoint lookup
     // must never delay or prevent HealthKit / Health Connect from returning data.
     const localScope = options.localScope ?? governed?.localScope ?? governed?.connectionId ?? `ungoverned:${appId}`;
-    // Migration is explicit-sync work, never startup hydration. It preserves the
-    // V2 archive and commits V3 before cursors or pending uploads are consumed.
-    await migrateLegacyHealthStorage(localScope, -new Date().getTimezoneOffset());
+    // Coordinator-driven startup establishes this readiness after navigation is
+    // available. Other callers retain the existing safe migration behaviour.
+    if (!options.storageReady) await prepareLocalHealthStorage(localScope);
     await discardObsoletePendingActivityUploads(localScope);
     const localCursors = await readLocalSyncCursors(localScope);
     const adapter = getHealthPlatformAdapter();

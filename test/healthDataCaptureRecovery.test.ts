@@ -144,6 +144,10 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(apple).toContain('sample.value <= 0');
     expect(store).toContain('serializeScopeOperation');
     expect(coordinator).not.toContain('subscribeToHealthKitChanges');
+    expect(coordinator).toContain('InteractionManager.runAfterInteractions');
+    expect(coordinator).toContain('prepareStorageWhenIdle(localScope)');
+    expect(coordinator).toContain('storageReadyScope.current !== localScope');
+    expect(read('src/services/healthSyncManager.ts')).toContain('if (!options.storageReady) await prepareLocalHealthStorage(localScope)');
     expect(coordinator).toContain('void syncLocalMetrics({liveOnly:true})');
     expect(coordinator).toContain('liveOnly:!shouldBackfill');
   });

@@ -11,6 +11,14 @@ const VERSION = 3;
 const QUEUE_SHARDS = 256;
 const HISTORY_SHARDS = 64;
 const MIGRATION_BATCH_SIZE = 1_000;
+/**
+ * RNCAsyncStorage serializes its native manifest for every write operation.
+ * The incident device already has a 676 KiB native manifest, so a 1 MiB cap
+ * is the smallest evidence-based bound that can checkpoint its current state
+ * while retaining the 1,000-record parsing window covered by regression.
+ */
+export const HEALTH_STORAGE_NATIVE_WRITE_MAX_ENTRIES = 48;
+export const HEALTH_STORAGE_NATIVE_WRITE_MAX_BYTES = 1024 * 1024;
 const queueManifestKey = (scope: string) => `@fiteatsy/health-queue-v${VERSION}:manifest:${scope}`;
 const queueKey = (scope: string, shard: number) => `@fiteatsy/health-queue-v${VERSION}:${scope}:${shard}`;
 const historyManifestKey = (scope: string) => `@fiteatsy/health-history-v${VERSION}:manifest:${scope}`;
@@ -92,6 +100,46 @@ const queueRows = async (scope: string, shard: number) => parse<Record<string, S
 const historyRows = async (scope: string, bucket: string) => parse<Record<string, HealthObservationDraft>>(await AsyncStorage.getItem(historyKey(scope, bucket)), {});
 const presentationRows = async (scope: string, bucket: string) => parse<Record<string, HealthObservationDraft>>(await AsyncStorage.getItem(presentationKey(scope, bucket)), {});
 
+type StorageMutation = [string, string];
+
+const storageMutationBytes = ([key, value]: StorageMutation) => key.length + value.length;
+
+/**
+ * RNCAsyncStorage does not provide a cross-key transaction.  This only bounds
+ * one native write call; migration activation remains a separate, verified
+ * final step and the retained V1/V2 archive remains the recovery source.
+ */
+export const partitionHealthStorageMutations = (mutations: StorageMutation[]) => {
+  const batches: StorageMutation[][] = [];
+  let batch: StorageMutation[] = [];
+  let batchBytes = 0;
+  for (const mutation of mutations) {
+    const bytes = storageMutationBytes(mutation);
+    if (bytes > HEALTH_STORAGE_NATIVE_WRITE_MAX_BYTES) {
+      throw new Error('health_storage_native_write_value_too_large');
+    }
+    if (batch.length && (batch.length >= HEALTH_STORAGE_NATIVE_WRITE_MAX_ENTRIES
+      || batchBytes + bytes > HEALTH_STORAGE_NATIVE_WRITE_MAX_BYTES)) {
+      batches.push(batch);
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(mutation);
+    batchBytes += bytes;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+};
+
+const writeHealthStorageMutations = async (mutations: StorageMutation[]) => {
+  for (const batch of partitionHealthStorageMutations(mutations)) {
+    await AsyncStorage.multiSet(batch);
+  }
+};
+
+const writeMigrationManifest = (scope: string, manifest: HealthStorageMigrationManifest) =>
+  writeHealthStorageMutations([[migrationKey(scope), JSON.stringify(manifest)]]);
+
 const scopeOperations = new Map<string, Promise<unknown>>();
 export const serializeHealthStorageScope = <T>(scope: string, operation: () => Promise<T>): Promise<T> => {
   const previous = scopeOperations.get(scope) ?? Promise.resolve();
@@ -113,7 +161,7 @@ export const readShardedControlState = async (scope: string) => {
 };
 
 export const writeShardedControlState = (scope: string, state: ShardedControlState) =>
-  AsyncStorage.setItem(controlKey(scope), JSON.stringify(state));
+  writeHealthStorageMutations([[controlKey(scope), JSON.stringify(state)]]);
 
 const persistHistoryRows = async (
   scope: string,
@@ -122,6 +170,7 @@ const persistHistoryRows = async (
   manifest: BucketManifest
 ) => {
   const grouped = new Map<string, HealthObservationDraft[]>();
+  const mutations: StorageMutation[] = [];
   for (const row of rows) {
     const bucket = healthBucketFor(row, fallbackOffsetMinutes);
     grouped.set(bucket, [...(grouped.get(bucket) ?? []), row]);
@@ -134,11 +183,11 @@ const persistHistoryRows = async (
       if (JSON.stringify(stored[identity]) !== JSON.stringify(item)) changed += 1;
       stored[identity] = item;
     }
-    await AsyncStorage.setItem(historyKey(scope, bucket), JSON.stringify(stored));
+    mutations.push([historyKey(scope, bucket), JSON.stringify(stored)]);
     if (!manifest.buckets.includes(bucket)) manifest.buckets.push(bucket);
   }
   manifest.recordCount += changed;
-  return changed;
+  return { changed, mutations };
 };
 
 const persistPresentationRows = async (
@@ -148,6 +197,7 @@ const persistPresentationRows = async (
   manifest: BucketManifest
 ) => {
   const grouped = new Map<string, HealthObservationDraft[]>();
+  const mutations: StorageMutation[] = [];
   for (const row of rows) {
     const bucket = healthBucketFor(row, fallbackOffsetMinutes);
     grouped.set(bucket, [...(grouped.get(bucket) ?? []), row]);
@@ -160,15 +210,16 @@ const persistPresentationRows = async (
       if (JSON.stringify(stored[identity]) !== JSON.stringify(item)) changed += 1;
       stored[identity] = item;
     }
-    await AsyncStorage.setItem(presentationKey(scope, bucket), JSON.stringify(stored));
+    mutations.push([presentationKey(scope, bucket), JSON.stringify(stored)]);
     if (!manifest.buckets.includes(bucket)) manifest.buckets.push(bucket);
   }
   manifest.recordCount += changed;
-  return changed;
+  return { changed, mutations };
 };
 
 const enqueueRows = async (scope: string, rows: StoredHealthRecord[], manifest: QueueManifest) => {
   const grouped = new Map<number, StoredHealthRecord[]>();
+  const mutations: StorageMutation[] = [];
   for (const row of rows) {
     const key = healthObservationIdentity(row.observation);
     const shard = queueShardFor(key);
@@ -179,11 +230,12 @@ const enqueueRows = async (scope: string, rows: StoredHealthRecord[], manifest: 
     const before = Object.keys(stored).length;
     for (const item of items) stored[healthObservationIdentity(item.observation)] = item;
     const after = Object.keys(stored).length;
-    await AsyncStorage.setItem(queueKey(scope, shard), JSON.stringify(stored));
+    mutations.push([queueKey(scope, shard), JSON.stringify(stored)]);
     if (!manifest.shards.includes(shard)) manifest.shards.push(shard);
     manifest.counts[String(shard)] = after;
     manifest.pendingCount += after - before;
   }
+  return mutations;
 };
 
 /** Writes history first. An unchanged acknowledged observation is never requeued. */
@@ -208,9 +260,11 @@ const persistShardedRecordsUnlocked = async (
         queueCandidates.push(record);
       }
     }
-    await persistHistoryRows(scope, records.map((record) => record.observation), fallbackOffsetMinutes, history);
-    await enqueueRows(scope, queueCandidates, queue);
-    await AsyncStorage.multiSet([
+    const historyWrites = await persistHistoryRows(scope, records.map((record) => record.observation), fallbackOffsetMinutes, history);
+    const queueWrites = await enqueueRows(scope, queueCandidates, queue);
+    await writeHealthStorageMutations([
+      ...historyWrites.mutations,
+      ...queueWrites,
       [historyManifestKey(scope), JSON.stringify(history)],
       [queueManifestKey(scope), JSON.stringify(queue)]
     ]);
@@ -222,8 +276,11 @@ export const persistShardedRecords = (scope: string, records: StoredHealthRecord
 
 const persistShardedPresentationUnlocked = async (scope: string, rows: HealthObservationDraft[], fallbackOffsetMinutes: number) => {
   const manifest = await presentationManifest(scope);
-  await persistPresentationRows(scope, rows, fallbackOffsetMinutes, manifest);
-  await AsyncStorage.setItem(presentationManifestKey(scope), JSON.stringify(manifest));
+  const writes = await persistPresentationRows(scope, rows, fallbackOffsetMinutes, manifest);
+  await writeHealthStorageMutations([
+    ...writes.mutations,
+    [presentationManifestKey(scope), JSON.stringify(manifest)]
+  ]);
 };
 
 export const persistShardedPresentation = (scope: string, rows: HealthObservationDraft[], fallbackOffsetMinutes: number) =>
@@ -262,6 +319,8 @@ export const acknowledgeShardedPending = (scope: string, recordKeys: string[]) =
   serializeHealthStorageScope(scope, async () => {
     const manifest = await queueManifest(scope);
     const grouped = new Map<number, string[]>();
+    const mutations: StorageMutation[] = [];
+    const removals: string[] = [];
     for (const key of recordKeys) {
       const shard = queueShardFor(key);
       grouped.set(shard, [...(grouped.get(shard) ?? []), key]);
@@ -271,13 +330,14 @@ export const acknowledgeShardedPending = (scope: string, recordKeys: string[]) =
       let removed = 0;
       for (const key of keys) if (stored[key]) { delete stored[key]; removed += 1; }
       const count = Object.keys(stored).length;
-      if (count) await AsyncStorage.setItem(queueKey(scope, shard), JSON.stringify(stored));
-      else await AsyncStorage.removeItem(queueKey(scope, shard));
+      if (count) mutations.push([queueKey(scope, shard), JSON.stringify(stored)]);
+      else removals.push(queueKey(scope, shard));
       manifest.pendingCount = Math.max(0, manifest.pendingCount - removed);
       manifest.counts[String(shard)] = count;
       if (!count) manifest.shards = manifest.shards.filter((value) => value !== shard);
     }
-    await AsyncStorage.setItem(queueManifestKey(scope), JSON.stringify(manifest));
+    await writeHealthStorageMutations([...mutations, [queueManifestKey(scope), JSON.stringify(manifest)]]);
+    if (removals.length) await AsyncStorage.multiRemove(removals);
     return manifest.pendingCount;
   });
 
@@ -285,19 +345,22 @@ export const discardShardedPending = (scope: string, predicate: (record: StoredH
   serializeHealthStorageScope(scope, async () => {
     const manifest = await queueManifest(scope);
     let removed = 0;
+    const mutations: StorageMutation[] = [];
+    const removals: string[] = [];
     for (const shard of [...manifest.shards]) {
       const stored = await queueRows(scope, shard);
       for (const [key, record] of Object.entries(stored)) {
         if (predicate(record)) { delete stored[key]; removed += 1; }
       }
       const count = Object.keys(stored).length;
-      if (count) await AsyncStorage.setItem(queueKey(scope, shard), JSON.stringify(stored));
-      else await AsyncStorage.removeItem(queueKey(scope, shard));
+      if (count) mutations.push([queueKey(scope, shard), JSON.stringify(stored)]);
+      else removals.push(queueKey(scope, shard));
       manifest.counts[String(shard)] = count;
       if (!count) manifest.shards = manifest.shards.filter((value) => value !== shard);
     }
     manifest.pendingCount = Math.max(0, manifest.pendingCount - removed);
-    await AsyncStorage.setItem(queueManifestKey(scope), JSON.stringify(manifest));
+    await writeHealthStorageMutations([...mutations, [queueManifestKey(scope), JSON.stringify(manifest)]]);
+    if (removals.length) await AsyncStorage.multiRemove(removals);
     return removed;
   });
 
@@ -533,8 +596,11 @@ export const migrateLegacyHealthStorage = (scope: string, fallbackOffsetMinutes:
         lifecycle: { lastHealthReadAtISO: null, lastSavedAtISO: null, lastUploadedAtISO: null, lastFullySyncedAtISO: null }
       };
       const complete = { ...initialManifest(), state: 'COMMITTED' as const, completedAtISO: new Date().toISOString() };
-      await AsyncStorage.multiSet([[controlKey(scope), JSON.stringify(empty)], [migrationKey(scope), JSON.stringify(complete)]]);
-      await AsyncStorage.setItem(activationKey(scope), JSON.stringify({ version: VERSION, state: 'COMMITTED' }));
+      await writeHealthStorageMutations([
+        [controlKey(scope), JSON.stringify(empty)],
+        [migrationKey(scope), JSON.stringify(complete)]
+      ]);
+      await writeHealthStorageMutations([[activationKey(scope), JSON.stringify({ version: VERSION, state: 'COMMITTED' })]]);
       return complete;
     }
     if (sourceVersion == null) throw new Error('health_storage_legacy_source_unresolved');
@@ -548,20 +614,20 @@ export const migrateLegacyHealthStorage = (scope: string, fallbackOffsetMinutes:
       startedAtISO: existing.startedAtISO ?? new Date().toISOString(),
       failure: null
     };
-    await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+    await writeMigrationManifest(scope, manifest);
     if (!ranges) {
       manifest = { ...manifest, state: 'RECOVERY_REQUIRED', failure: 'LEGACY_TOP_LEVEL_JSON_INVALID' };
-      await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+      await writeMigrationManifest(scope, manifest);
       throw new Error('health_storage_legacy_archive_invalid');
     }
     manifest = { ...manifest, state: 'ARCHIVE_VERIFIED' };
-    await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+    await writeMigrationManifest(scope, manifest);
     const latestRecords: Record<string, StoredHealthRecord> = {};
     const latestPresentations: Record<string, HealthObservationDraft> = {};
     let recordBatch: StoredHealthRecord[] = [];
     let presentationBatch: HealthObservationDraft[] = [];
     manifest = { ...manifest, state: 'MIGRATION_IN_PROGRESS', records: initialManifest().records, presentations: initialManifest().presentations };
-    await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+    await writeMigrationManifest(scope, manifest);
     for (const [, range] of objectEntries(raw, ranges.get('records'))) {
       manifest.records.source += 1;
       const row = parse<StoredHealthRecord | null>(raw.slice(range.start, range.end), null);
@@ -576,7 +642,7 @@ export const migrateLegacyHealthStorage = (scope: string, fallbackOffsetMinutes:
         await flushRecords(scope, recordBatch, fallbackOffsetMinutes, latestRecords);
         manifest.records.history += recordBatch.length;
         recordBatch = [];
-        await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+        await writeMigrationManifest(scope, manifest);
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
     }
@@ -594,7 +660,7 @@ export const migrateLegacyHealthStorage = (scope: string, fallbackOffsetMinutes:
         await flushPresentations(scope, presentationBatch, fallbackOffsetMinutes, latestPresentations);
         manifest.presentations.destination += presentationBatch.length;
         presentationBatch = [];
-        await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+        await writeMigrationManifest(scope, manifest);
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
     }
@@ -612,13 +678,16 @@ export const migrateLegacyHealthStorage = (scope: string, fallbackOffsetMinutes:
           ? 'LEGACY_RECORD_VALIDATION_FAILED'
           : 'DESTINATION_INTEGRITY_MISMATCH'
       };
-      await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+      await writeMigrationManifest(scope, manifest);
       throw new Error('health_storage_migration_integrity_mismatch');
     }
     manifest = { ...manifest, state: 'INTEGRITY_VERIFIED' };
-    await AsyncStorage.setItem(migrationKey(scope), JSON.stringify(manifest));
+    await writeMigrationManifest(scope, manifest);
     const control = createControlState(raw, ranges, latestRecords, latestPresentations);
-    await AsyncStorage.multiSet([[controlKey(scope), JSON.stringify(control)], [migrationKey(scope), JSON.stringify({ ...manifest, state: 'COMMITTED', completedAtISO: new Date().toISOString() })]]);
-    await AsyncStorage.setItem(activationKey(scope), JSON.stringify({ version: VERSION, state: 'COMMITTED' }));
+    await writeHealthStorageMutations([
+      [controlKey(scope), JSON.stringify(control)],
+      [migrationKey(scope), JSON.stringify({ ...manifest, state: 'COMMITTED', completedAtISO: new Date().toISOString() })]
+    ]);
+    await writeHealthStorageMutations([[activationKey(scope), JSON.stringify({ version: VERSION, state: 'COMMITTED' })]]);
     return parse<HealthStorageMigrationManifest>(await AsyncStorage.getItem(migrationKey(scope)), manifest);
   });
