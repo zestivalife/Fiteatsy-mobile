@@ -85,7 +85,7 @@ export const OnboardingBasicsScreen = ({ navigation }: Props) => {
 const Intro = () => <View style={styles.intro}>
   <View style={styles.heroIcon}><Ionicons name="person-circle-outline" size={38} color="#06100B" /></View>
   <Text style={styles.introTitle}>Let's personalise your{`\n`}recovery journey</Text>
-  <Text style={styles.introBody}>Answer a few questions and Fiteatsy will build a health profile tailored to you.</Text>
+  <Text style={styles.introBody}>Answer a few questions and Zestiva will build a health profile tailored to you.</Text>
   <View style={styles.list}>
     <Benefit icon="locate-outline" label="Better recommendations" accent={colors.success} />
     <Benefit icon="pulse-outline" label="Safer health targets" accent={colors.blue} />

@@ -41,6 +41,30 @@ test('exact active consultant publication renders as a seven-meal read-only Nutr
   expect(result.meals.find(meal => meal.key === 'DINNER')?.options[0].approxKcal).toBe(510);
 });
 
+test('external fallback preserves explicit titles and uses a meaningful client title only when needed', () => {
+  const breakfast = (publication.content.mealOptions as Array<Record<string, unknown>>)[0]!;
+  const resolveBreakfast = (title: unknown, clientTitle: unknown) => externalPlanToNutritionExperience({
+    ...publication,
+    content: {
+      ...publication.content,
+      mealOptions: [{ ...breakfast, title, clientTitle }],
+    },
+  }, '2026-11-07').meals.find(meal => meal.key === 'BREAKFAST')!.options[0]!;
+
+  expect(resolveBreakfast('Poha + curd', 'Prescribed poha')).toMatchObject({
+    id: 'breakfast-1', meal: 'Poha + curd', portion: '1 bowl · 100 g', approxKcal: 320,
+    proteinGrams: 14, carbsGrams: 48, fatGrams: 8, fibreGrams: 6,
+    components: [{ id: 'poha', name: 'Poha', serving: '1 bowl', grams: 120, millilitres: null }],
+  });
+  expect(resolveBreakfast(undefined, 'Prescribed poha').meal).toBe('Prescribed poha');
+  expect(resolveBreakfast(null, 'Prescribed poha').meal).toBe('Prescribed poha');
+  expect(resolveBreakfast('', 'Prescribed poha').meal).toBe('Prescribed poha');
+  expect(resolveBreakfast('   ', 'Prescribed poha').meal).toBe('Prescribed poha');
+  expect(resolveBreakfast(123, 'Prescribed poha').meal).toBe('Prescribed poha');
+  expect(resolveBreakfast('  Poha + curd  ', 'Prescribed poha').meal).toBe('  Poha + curd  ');
+  expect(resolveBreakfast(undefined, undefined).meal).toBe('Food name unavailable');
+});
+
 test('non-authoritative or malformed consultant publications fail closed', () => {
   const malformed = { ...publication, content: { ...publication.content, calculationAuthority: 'CALLER_SUPPLIED' } };
   expect(() => externalPlanToNutritionExperience(malformed, '2026-11-07')).toThrow();

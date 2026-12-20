@@ -9,6 +9,7 @@ import { buildHealthSourceDiagnostics, type HealthSourceMetricDiagnostic } from 
 import { acknowledgeLocalObservations, persistLocalHealthPresentationObservations, persistLocalSyncBatch, readLocalSyncCursors,
   readPendingLocalObservations,recomputeLocalHealthAggregates,markLocalHealthUploaded,readLocalHealthQueueDiagnostics,
   discardObsoletePendingActivityUploads } from './healthSyncLocalStore';
+import { migrateLegacyHealthStorage } from './healthSyncShardedStore';
 import { emitHealthSyncDiagnostic, newHealthSyncCorrelationId } from './healthSyncObservability';
 
 export type HealthSyncConnectionState =
@@ -90,11 +91,18 @@ export class HealthSyncPostUploadRefreshError extends Error {
   payload: WearableSyncPayload;
   observations: HealthObservationDraft[];
   diagnostics: HealthSourceMetricDiagnostic[];
+  /**
+   * A post-upload error can occur either before the authoritative calculation
+   * completed or while refreshing its projections.  Consumers must not treat
+   * the former as a completed calculation.
+   */
+  recalculationCompleted: boolean;
 
-  constructor(payload: WearableSyncPayload, observations: HealthObservationDraft[]) {
+  constructor(payload: WearableSyncPayload, observations: HealthObservationDraft[], recalculationCompleted = false) {
     super('health_sync_post_upload_refresh_pending');
     this.payload = payload;
     this.observations = observations;
+    this.recalculationCompleted = recalculationCompleted;
     this.diagnostics = buildHealthSourceDiagnostics(payload.provider === 'Apple Health' ? 'APPLE_HEALTH' : 'HEALTH_CONNECT', payload, { state: 'SUCCESS' });
   }
 }
@@ -225,10 +233,14 @@ export const runHealthSync = async (
   let payload: WearableSyncPayload | null = null;
   let observations: HealthObservationDraft[] = [];
   let uploadCompleted = false;
+  let recalculationCompleted = false;
   try {
     // Local source access is the first I/O boundary. A backend checkpoint lookup
     // must never delay or prevent HealthKit / Health Connect from returning data.
     const localScope = options.localScope ?? governed?.localScope ?? governed?.connectionId ?? `ungoverned:${appId}`;
+    // Migration is explicit-sync work, never startup hydration. It preserves the
+    // V2 archive and commits V3 before cursors or pending uploads are consumed.
+    await migrateLegacyHealthStorage(localScope, -new Date().getTimezoneOffset());
     await discardObsoletePendingActivityUploads(localScope);
     const localCursors = await readLocalSyncCursors(localScope);
     const adapter = getHealthPlatformAdapter();
@@ -297,11 +309,16 @@ export const runHealthSync = async (
     }
     uploadCompleted = rejected === 0 && pending.length === 0;
     if(uploadCompleted){
-      await withHealthSyncPipelineTimeout(postJson('/v1/health/intelligence:recalculate',{
-        healthDay:new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString().slice(0,10),
-        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',
-        aggregateAssertions:canonicalAggregates
+      await withHealthSyncPipelineTimeout(apiFetch('/v1/health/intelligence:recalculate',{
+        method:'POST',
+        body:JSON.stringify({
+          healthDay:new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString().slice(0,10),
+          timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',
+          aggregateAssertions:canonicalAggregates
+        }),
+        timeoutMs:60_000
       }),'health_sync_recalculation_timeout');
+      recalculationCompleted = true;
       await markLocalHealthUploaded(localScope,true);
     }
     if (governed && Object.keys(anchors).length && rejected === 0) {
@@ -335,7 +352,7 @@ export const runHealthSync = async (
     // The native read and durable local write have already succeeded. Any later
     // failure belongs to the upload/backend plane and must not erase readable
     // device data or turn the provider into a disconnected state.
-    if (payload && uploadCompleted) throw new HealthSyncPostUploadRefreshError(payload, observations);
+    if (payload && uploadCompleted) throw new HealthSyncPostUploadRefreshError(payload, observations, recalculationCompleted);
     if (payload) throw new HealthSyncUploadPendingError(payload, observations);
     throw error;
   }

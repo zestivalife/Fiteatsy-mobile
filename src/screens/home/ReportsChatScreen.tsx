@@ -110,7 +110,7 @@ export const ReportsChatScreen = () => {
     <Screen contentStyle={[styles.container, isLight && styles.containerLight]}>
       <View style={styles.header}>
         <AppBackButton onPress={() => navigation.goBack()} iconOnly style={[styles.headerBtn, isLight && styles.headerBtnLight]} />
-        <Text style={[styles.title, isLight && styles.titleLight]}>Ask Fiteatsy</Text>
+        <Text style={[styles.title, isLight && styles.titleLight]}>Ask Zestiva</Text>
         <View style={[styles.headerGhost, isLight && styles.headerBtnLight]} />
       </View>
 
@@ -132,7 +132,7 @@ export const ReportsChatScreen = () => {
                   isLight && !isUser && styles.nuetraBubbleLight
                 ]}
               >
-                {!isUser ? <Text style={styles.nuetraTag}>Fiteatsy</Text> : null}
+                {!isUser ? <Text style={styles.nuetraTag}>Zestiva</Text> : null}
                 <Text style={[styles.bubbleText, isUser ? styles.userText : { color: assistantText }]}>{item.content}</Text>
               </View>
             );
@@ -147,7 +147,7 @@ export const ReportsChatScreen = () => {
                 isLight && styles.nuetraBubbleLight
               ]}
             >
-              <Text style={styles.nuetraTag}>Fiteatsy</Text>
+              <Text style={styles.nuetraTag}>Zestiva</Text>
               <TypingDots color={colors.blueDark} />
             </View>
           ) : null}
@@ -169,7 +169,7 @@ export const ReportsChatScreen = () => {
 
         <View style={styles.inputRow}>
           <TextInput
-            accessibilityLabel="Ask Fiteatsy a question"
+            accessibilityLabel="Ask Zestiva a question"
             value={input}
             onChangeText={setInput}
             placeholder="Ask about your values"
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.blueDark,
     color: colors.white,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     marginBottom: spacing.xxs
   },
   bubbleText: {

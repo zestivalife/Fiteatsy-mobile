@@ -121,7 +121,7 @@ export const ChangePinScreen = ({ navigation, route }: Props) => {
           </Text>
           <Text style={[styles.body, { color: palette.textSecondary }]}>
             {setup
-              ? 'Use exactly 6 digits. This PIN signs you into Fiteatsy; it is separate from a consultant Connection PIN.'
+              ? 'Use exactly 6 digits. This PIN signs you into Zestiva; it is separate from a consultant Connection PIN.'
               : 'Use exactly 6 digits. Do not reuse the temporary default PIN.'}
           </Text>
 
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   },
   kicker: {
     ...typography.caption,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     letterSpacing: 0.8,
     textTransform: 'uppercase'
   },

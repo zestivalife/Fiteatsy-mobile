@@ -1011,7 +1011,7 @@ export const updateHealthTicket = async (ticketId: string, patch: Partial<Health
   return mapHealthTicket(updated.rows[0]);
 };
 
-export const createNotificationRecord = async (input: Omit<NotificationRecord, 'id' | 'createdAtISO' | 'updatedAtISO' | 'deletedAtISO' | 'version' | 'status' | 'readAtISO' | 'dismissedAtISO'>) => {
+export const createNotificationRecord = async (input: Omit<NotificationRecord, 'id' | 'createdAtISO' | 'updatedAtISO' | 'deletedAtISO' | 'version' | 'status' | 'readAtISO' | 'dismissedAtISO'> & { sourceKey?: string | null }) => {
   const createdAtISO = nowIso();
   const tenantId = input.clientId == null
     ? await resolveTrustedTenantForUserWrite(input.userId, 'notification_create')
@@ -1019,12 +1019,14 @@ export const createNotificationRecord = async (input: Omit<NotificationRecord, '
   const inserted = await pool.query(
     `
       insert into notifications (
-        id, user_id, client_id, care_case_id, channel, title, body, sent_at,
+        id, user_id, client_id, care_case_id, channel, title, body, sent_at, source_key,
         status, version, created_at, updated_at, deleted_at, tenant_id
       ) values (
-        $1, $2, $3, $4, $5, $6, $7, $8,
-        'active', 1, $9, $9, null, $10
+        $1, $2, $3, $4, $5, $6, $7, $8, $9,
+        'active', 1, $10, $10, null, $11
       )
+      on conflict (user_id, source_key) where source_key is not null
+      do update set updated_at = excluded.updated_at
       returning *
     `,
     [
@@ -1036,6 +1038,7 @@ export const createNotificationRecord = async (input: Omit<NotificationRecord, '
       input.title,
       input.body,
       input.sentAtISO,
+      input.sourceKey ?? null,
       createdAtISO,
       tenantId
     ]

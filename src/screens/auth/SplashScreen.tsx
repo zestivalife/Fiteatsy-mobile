@@ -7,8 +7,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import FiteatsyLogo from '../../assets/brand/fiteatsy-logo.svg';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { ZestivaWordmark } from '../../components/ZestivaWordmark';
+import { baumansFontAssets } from '../../design/fonts';
 import { RootStackParamList } from '../../navigation/types';
 import { useAppContext } from '../../state/AppContext';
 import { clearOnboardingRuntimeProgress, getOnboardingRuntimeProgress } from '../../services/onboardingRuntimeProgress';
@@ -17,20 +20,28 @@ import { traceSessionLifecycle } from '../../services/sessionLifecycleTrace';
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 export const SPLASH_MAX_DURATION_MS = 10_000;
-export const SPLASH_MIN_DURATION_MS = 1_200;
+export const SPLASH_MIN_DURATION_MS = 3_500;
 const EXIT_FADE_DURATION = 320;
 const LOGO_ANIMATION_DURATION = 640;
+const SPLASH_BACKGROUND_VIDEO = require('../../assets/videos/zestiva-splash.mp4');
 
 export const SplashScreen = ({ navigation }: Props) => {
   const { isAuthenticated, bootstrapped, onboardingStatus, onboardingResumeStep, authSession, wearableSetupCompleted } = useAppContext();
+  const [baumansLoaded] = useFonts(baumansFontAssets);
   const { width, height } = useWindowDimensions();
   const [exitRequested, setExitRequested] = useState(false);
   const [forceExit, setForceExit] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [motionPreferenceResolved, setMotionPreferenceResolved] = useState(false);
+  const [minimumDurationElapsed, setMinimumDurationElapsed] = useState(false);
   const navigated = useRef(false);
   const screenOpacity = useRef(new Animated.Value(1)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
-  const logoTranslateY = useRef(new Animated.Value(8)).current;
-  const logoScale = useRef(new Animated.Value(0.97)).current;
+  const player = useVideoPlayer(SPLASH_BACKGROUND_VIDEO, (videoPlayer) => {
+    videoPlayer.loop = true;
+    videoPlayer.muted = true;
+  });
 
   const requestExit = useCallback((forced = false) => {
     if (forced) setForceExit(true);
@@ -125,54 +136,109 @@ export const SplashScreen = ({ navigation }: Props) => {
     let mounted = true;
     AccessibilityInfo.isReduceMotionEnabled().then((reduceMotion) => {
       if (!mounted) return;
-      Animated.parallel([
-        Animated.timing(logoOpacity, {
-          toValue: 1,
-          duration: reduceMotion ? 320 : LOGO_ANIMATION_DURATION,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true
-        }),
-        Animated.timing(logoTranslateY, {
-          toValue: 0,
-          duration: reduceMotion ? 0 : LOGO_ANIMATION_DURATION,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true
-        }),
-        Animated.timing(logoScale, {
-          toValue: 1,
-          duration: reduceMotion ? 0 : LOGO_ANIMATION_DURATION,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true
-        })
-      ]).start();
+      setReducedMotion(reduceMotion);
+      setMotionPreferenceResolved(true);
     });
-
-    const minimumDurationTimer = setTimeout(() => requestExit(false), SPLASH_MIN_DURATION_MS);
-    const maximumDurationTimer = setTimeout(() => requestExit(true), SPLASH_MAX_DURATION_MS);
 
     return () => {
       mounted = false;
-      clearTimeout(minimumDurationTimer);
-      clearTimeout(maximumDurationTimer);
-      logoOpacity.stopAnimation();
-      logoTranslateY.stopAnimation();
-      logoScale.stopAnimation();
-      screenOpacity.stopAnimation();
     };
-  }, [logoOpacity, logoScale, logoTranslateY, requestExit, screenOpacity]);
+  }, []);
 
   useEffect(() => {
-    if (!exitRequested || navigated.current || (!bootstrapped && !forceExit)) return;
+    const subscription = player.addListener('statusChange', ({ status }) => {
+      if (status === 'error') setVideoFailed(true);
+    });
+
+    return () => subscription.remove();
+  }, [player]);
+
+  useEffect(() => {
+    if (!motionPreferenceResolved || reducedMotion || videoFailed) {
+      player.pause();
+      return undefined;
+    }
+
+    player.play();
+    return () => player.pause();
+  }, [motionPreferenceResolved, player, reducedMotion, videoFailed]);
+
+  const wordmarkReady = baumansLoaded && motionPreferenceResolved;
+
+  useEffect(() => {
+    if (!wordmarkReady) return undefined;
+
+    const animation = Animated.timing(logoOpacity, {
+      toValue: 1,
+      duration: reducedMotion ? 320 : LOGO_ANIMATION_DURATION,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true
+    });
+    animation.start();
+
+    return () => {
+      animation.stop();
+      logoOpacity.stopAnimation();
+    };
+  }, [logoOpacity, reducedMotion, wordmarkReady]);
+
+  useEffect(() => {
+    if (!wordmarkReady) return undefined;
+    const minimumDurationTimer = setTimeout(() => {
+      setMinimumDurationElapsed(true);
+      requestExit(false);
+    }, SPLASH_MIN_DURATION_MS);
+
+    return () => {
+      clearTimeout(minimumDurationTimer);
+    };
+  }, [requestExit, wordmarkReady]);
+
+  useEffect(() => {
+    const maximumDurationTimer = setTimeout(() => requestExit(true), SPLASH_MAX_DURATION_MS);
+
+    return () => clearTimeout(maximumDurationTimer);
+  }, [requestExit]);
+
+  useEffect(() => () => screenOpacity.stopAnimation(), [screenOpacity]);
+
+  useEffect(() => {
+    if (
+      !exitRequested ||
+      navigated.current ||
+      (!bootstrapped && !forceExit) ||
+      (wordmarkReady && !minimumDurationElapsed)
+    ) return;
     navigated.current = true;
     void resolveAndNavigate();
-  }, [bootstrapped, exitRequested, forceExit, isAuthenticated, onboardingStatus, resolveAndNavigate]);
+  }, [
+    bootstrapped,
+    exitRequested,
+    forceExit,
+    isAuthenticated,
+    minimumDurationElapsed,
+    onboardingStatus,
+    resolveAndNavigate,
+    wordmarkReady
+  ]);
 
   const logoWidth = Math.min(width * 0.72, 480);
-  const logoTop = Math.max(height * 0.16, 96);
+  const logoHeight = logoWidth * (108 / 360);
+  const logoTop = Math.max(0, (height - logoHeight) / 2);
 
   return (
     <Animated.View style={[styles.screen, { opacity: screenOpacity }]}>
       <StatusBar style="light" translucent backgroundColor="transparent" />
+      {!reducedMotion && !videoFailed ? (
+        <VideoView
+          style={styles.video}
+          player={player}
+          contentFit="cover"
+          nativeControls={false}
+          surfaceType="textureView"
+        />
+      ) : null}
+      <Animated.View pointerEvents="none" style={styles.videoOverlay} />
       <Animated.View
         pointerEvents="none"
         style={[
@@ -180,12 +246,11 @@ export const SplashScreen = ({ navigation }: Props) => {
           {
             top: logoTop,
             width: logoWidth,
-            opacity: logoOpacity,
-            transform: [{ translateY: logoTranslateY }, { scale: logoScale }]
+            opacity: logoOpacity
           }
         ]}
       >
-        <FiteatsyLogo width="100%" height="100%" preserveAspectRatio="xMidYMid meet" />
+        {wordmarkReady ? <ZestivaWordmark width={logoWidth} reducedMotion={reducedMotion} /> : null}
       </Animated.View>
     </Animated.View>
   );
@@ -197,9 +262,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     overflow: 'hidden'
   },
+  video: {
+    ...StyleSheet.absoluteFillObject
+  },
+  videoOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)'
+  },
   logo: {
     position: 'absolute',
     alignSelf: 'center',
-    aspectRatio: 1731 / 462
+    aspectRatio: 360 / 108,
+    zIndex: 1
   }
 });

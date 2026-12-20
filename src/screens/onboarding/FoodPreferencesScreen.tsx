@@ -17,6 +17,11 @@ import {
 } from '../../services/foodPreferenceService';
 import { OnboardingFoodPreferencesFlow } from './OnboardingFoodPreferencesFlow';
 import { getOnboardingRuntimeProgress, setOnboardingRuntimeProgress } from '../../services/onboardingRuntimeProgress';
+import { ApiClientError } from '../../services/apiClient';
+import {
+  foodPreferenceSearchPresentation,
+  type FoodPreferenceSearchFailure,
+} from '../../utils/foodPreferenceSearchPresentation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FoodPreferences'>;
 type Choice = { label: string; value: string };
@@ -52,7 +57,7 @@ export const FoodPreferencesScreen = ({ navigation, route }: Props) => {
   const [foodMode, setFoodMode] = useState<'likedFoodIds' | 'dislikedFoodIds' | 'avoidedFoodIds'>('likedFoodIds');
   const [foodItems, setFoodItems] = useState<FoodCatalogueItem[]>([]);
   const [foodLoading, setFoodLoading] = useState(false);
-  const [foodError, setFoodError] = useState<string | null>(null);
+  const [foodSearchFailure, setFoodSearchFailure] = useState<FoodPreferenceSearchFailure | null>(null);
   const [foodHasMore, setFoodHasMore] = useState(false);
   const [initialOnboardingStep, setInitialOnboardingStep] = useState(1);
   const clientId = authSession?.client.fiteatsyClientId;
@@ -79,29 +84,44 @@ export const FoodPreferencesScreen = ({ navigation, route }: Props) => {
       .finally(() => setLoading(false));
   }, [clientId, mode]);
 
+  const loadFoodCatalogue = useCallback(async (query: string, offset: number, append: boolean) => {
+    setFoodLoading(true);
+    setFoodSearchFailure(null);
+    try {
+      const response = await searchFoodCatalogue(query, offset);
+      setFoodItems((current) => append
+        ? Array.from(new Map([...current, ...response.items].map((item) => [item.id, item])).values())
+        : response.items);
+      setFoodHasMore(response.hasMore);
+    } catch (requestError) {
+      const unavailable = requestError instanceof ApiClientError
+        && ['NETWORK_ERROR', 'SERVER_ERROR', 'TIMEOUT'].includes(requestError.code);
+      setFoodSearchFailure(unavailable ? 'UNAVAILABLE' : 'FAILED');
+    } finally {
+      setFoodLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
-      setFoodLoading(true);
-      setFoodError(null);
-      searchFoodCatalogue(foodQuery, 0)
-        .then((response) => { setFoodItems(response.items); setFoodHasMore(response.hasMore); })
-        .catch(() => setFoodError('Food search is temporarily unavailable. You can skip this step and update preferences later from Profile.'))
-        .finally(() => setFoodLoading(false));
+      void loadFoodCatalogue(foodQuery, 0, false);
     }, 250);
     return () => clearTimeout(timer);
-  }, [foodQuery]);
+  }, [foodQuery, loadFoodCatalogue]);
 
   const loadMoreFoods = () => {
     if (foodLoading || !foodHasMore) return;
-    setFoodLoading(true);
-    searchFoodCatalogue(foodQuery, foodItems.length)
-      .then((response) => {
-        setFoodItems((current) => Array.from(new Map([...current, ...response.items].map((item) => [item.id, item])).values()));
-        setFoodHasMore(response.hasMore);
-      })
-      .catch(() => setFoodError('Food search is temporarily unavailable. You can skip this step and update preferences later from Profile.'))
-      .finally(() => setFoodLoading(false));
+    void loadFoodCatalogue(foodQuery, foodItems.length, true);
   };
+  const retryFoodSearch = useCallback(() => {
+    void loadFoodCatalogue(foodQuery, 0, false);
+  }, [foodQuery, loadFoodCatalogue]);
+  const foodSearch = foodPreferenceSearchPresentation({
+    query: foodQuery,
+    loading: foodLoading,
+    itemCount: foodItems.length,
+    failure: foodSearchFailure,
+  });
 
   const proteinVisible = profile.dietType === 'eggetarian' || profile.dietType === 'non_vegetarian';
   const selectedDietLabel = useMemo(() => diets.find((item) => item.value === profile.dietType)?.label ?? 'Not selected', [profile.dietType]);
@@ -159,9 +179,10 @@ export const FoodPreferencesScreen = ({ navigation, route }: Props) => {
       setFoodQuery={setFoodQuery}
       foodItems={foodItems}
       foodLoading={foodLoading}
-      foodError={foodError}
+      foodSearch={foodSearch}
       foodHasMore={foodHasMore}
       onLoadMoreFoods={loadMoreFoods}
+      onRetryFoodSearch={retryFoodSearch}
       saving={saving}
       error={error}
       onSave={save}
@@ -204,9 +225,9 @@ export const FoodPreferencesScreen = ({ navigation, route }: Props) => {
         <Text style={[styles.helper, { color: palette.textSecondary }]}>Medical intolerances are kept in your Health Profile.</Text>
       </Card>
 
-      <FoodPicker title="Foods you enjoy" helper="Choose verified foods you'd like us to consider more often." mode="likedFoodIds" activeMode={foodMode} setMode={setFoodMode} query={foodQuery} setQuery={setFoodQuery} items={foodItems} loading={foodLoading} error={foodError} hasMore={foodHasMore} onLoadMore={loadMoreFoods} selected={profile.likedFoodIds} onToggle={(id) => update('likedFoodIds', toggle(profile.likedFoodIds, id))} palette={palette} />
-      <FoodPicker title="Foods you don't enjoy" helper="Dislikes are different from allergies." mode="dislikedFoodIds" activeMode={foodMode} setMode={setFoodMode} query={foodQuery} setQuery={setFoodQuery} items={foodItems} loading={foodLoading} error={foodError} hasMore={foodHasMore} onLoadMore={loadMoreFoods} selected={profile.dislikedFoodIds} onToggle={(id) => update('dislikedFoodIds', toggle(profile.dislikedFoodIds, id))} palette={palette} />
-      <FoodPicker title="Anything you specifically avoid?" helper="Avoided foods are not treated as medical allergies." mode="avoidedFoodIds" activeMode={foodMode} setMode={setFoodMode} query={foodQuery} setQuery={setFoodQuery} items={foodItems} loading={foodLoading} error={foodError} hasMore={foodHasMore} onLoadMore={loadMoreFoods} selected={profile.avoidedFoodIds} onToggle={(id) => update('avoidedFoodIds', toggle(profile.avoidedFoodIds, id))} palette={palette} />
+      <FoodPicker title="Foods you enjoy" helper="Choose verified foods you'd like us to consider more often." mode="likedFoodIds" activeMode={foodMode} setMode={setFoodMode} query={foodQuery} setQuery={setFoodQuery} items={foodItems} searchPresentation={foodSearch} hasMore={foodHasMore} onLoadMore={loadMoreFoods} onRetrySearch={retryFoodSearch} selected={profile.likedFoodIds} onToggle={(id) => update('likedFoodIds', toggle(profile.likedFoodIds, id))} palette={palette} />
+      <FoodPicker title="Foods you don't enjoy" helper="Dislikes are different from allergies." mode="dislikedFoodIds" activeMode={foodMode} setMode={setFoodMode} query={foodQuery} setQuery={setFoodQuery} items={foodItems} searchPresentation={foodSearch} hasMore={foodHasMore} onLoadMore={loadMoreFoods} onRetrySearch={retryFoodSearch} selected={profile.dislikedFoodIds} onToggle={(id) => update('dislikedFoodIds', toggle(profile.dislikedFoodIds, id))} palette={palette} />
+      <FoodPicker title="Anything you specifically avoid?" helper="Avoided foods are not treated as medical allergies." mode="avoidedFoodIds" activeMode={foodMode} setMode={setFoodMode} query={foodQuery} setQuery={setFoodQuery} items={foodItems} searchPresentation={foodSearch} hasMore={foodHasMore} onLoadMore={loadMoreFoods} onRetrySearch={retryFoodSearch} selected={profile.avoidedFoodIds} onToggle={(id) => update('avoidedFoodIds', toggle(profile.avoidedFoodIds, id))} palette={palette} />
 
       <Card>
         <SectionTitle title="What works for your routine?" color={palette.textPrimary} />
@@ -236,7 +257,7 @@ const ChoiceGrid = ({ choices, selected, onToggle, palette }: { choices: Choice[
   </View>
 );
 
-const FoodPicker = ({ title, helper, mode, activeMode, setMode, query, setQuery, items, loading, error, hasMore, onLoadMore, selected, onToggle, palette }: {
+const FoodPicker = ({ title, helper, mode, activeMode, setMode, query, setQuery, items, searchPresentation, hasMore, onLoadMore, onRetrySearch, selected, onToggle, palette }: {
   title: string;
   helper: string;
   mode: 'likedFoodIds' | 'dislikedFoodIds' | 'avoidedFoodIds';
@@ -245,10 +266,10 @@ const FoodPicker = ({ title, helper, mode, activeMode, setMode, query, setQuery,
   query: string;
   setQuery: (query: string) => void;
   items: FoodCatalogueItem[];
-  loading: boolean;
-  error: string | null;
+  searchPresentation: ReturnType<typeof foodPreferenceSearchPresentation>;
   hasMore: boolean;
   onLoadMore: () => void;
+  onRetrySearch: () => void;
   selected: string[];
   onToggle: (id: string) => void;
   palette: ReturnType<typeof getThemeColors>;
@@ -257,14 +278,13 @@ const FoodPicker = ({ title, helper, mode, activeMode, setMode, query, setQuery,
     <SectionTitle title={title} color={palette.textPrimary} />
     <Text style={[styles.helper, { color: palette.textSecondary }]}>{helper}</Text>
     <TextInput accessibilityLabel={`Search ${title}`} value={activeMode === mode ? query : ''} onFocus={() => setMode(mode)} onChangeText={(value) => { setMode(mode); setQuery(value); }} placeholder="Search verified foods" placeholderTextColor={palette.textSecondary} style={[styles.searchInput, { color: palette.textPrimary, backgroundColor: palette.cardMuted, borderColor: palette.stroke }]} />
-    {activeMode === mode && loading ? <Text style={[styles.helper, { color: palette.textSecondary }]}>Searching verified foods...</Text> : null}
-    {activeMode === mode && error ? <Text style={[styles.error, { color: palette.danger }]}>{error}</Text> : null}
-    {activeMode === mode && !loading && !error && !items.length ? <Text style={[styles.helper, { color: palette.textSecondary }]}>No verified foods found.</Text> : null}
+    {activeMode === mode && searchPresentation.message ? <Text accessibilityLiveRegion="polite" style={[searchPresentation.state === 'UNAVAILABLE' || searchPresentation.state === 'FAILED' ? styles.error : styles.helper, { color: searchPresentation.state === 'UNAVAILABLE' || searchPresentation.state === 'FAILED' ? palette.danger : palette.textSecondary }]}>{searchPresentation.message}</Text> : null}
+    {activeMode === mode && searchPresentation.retryLabel ? <Pressable accessibilityRole="button" accessibilityLabel={`${title}: ${searchPresentation.retryLabel}`} onPress={onRetrySearch} style={[styles.retrySearch, { borderColor: palette.stroke }]}><Text style={[styles.choiceText, { color: palette.textPrimary }]}>{searchPresentation.retryLabel}</Text></Pressable> : null}
     <View style={styles.choiceGrid}>{(activeMode === mode ? items : []).map((item) => {
       const active = selected.includes(item.id);
       return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => onToggle(item.id)} style={[styles.choice, { backgroundColor: palette.cardMuted, borderColor: palette.stroke }, active && { backgroundColor: palette.blue, borderColor: palette.blue }]}><Text style={[styles.choiceText, { color: active ? '#FFFFFF' : palette.textPrimary }]}>{item.displayName}</Text></Pressable>;
     })}</View>
-    {activeMode === mode && hasMore ? <Pressable accessibilityRole="button" onPress={onLoadMore} disabled={loading} style={[styles.loadMore, { borderColor: palette.stroke }]}><Text style={[styles.choiceText, { color: palette.textPrimary }]}>{loading ? 'Loading...' : 'Load more foods'}</Text></Pressable> : null}
+    {activeMode === mode && hasMore ? <Pressable accessibilityRole="button" onPress={onLoadMore} disabled={searchPresentation.state === 'SEARCHING'} style={[styles.loadMore, { borderColor: palette.stroke }]}><Text style={[styles.choiceText, { color: palette.textPrimary }]}>{searchPresentation.state === 'SEARCHING' ? 'Loading...' : 'Load more foods'}</Text></Pressable> : null}
     {selected.length ? <Text style={[styles.selectedCount, { color: palette.textSecondary }]}>{selected.length} selected</Text> : null}
   </Card>;
 };
@@ -282,6 +302,7 @@ const styles = StyleSheet.create({
   searchInput: { minHeight: 46, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 12, marginBottom: 10, ...typography.body },
   selectedCount: { ...typography.caption, marginTop: 10 },
   loadMore: { minHeight: 44, marginTop: 12, borderWidth: 1, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
+  retrySearch: { minHeight: 40, alignSelf: 'flex-start', marginBottom: 10, paddingHorizontal: 12, borderWidth: 1, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   saved: { ...typography.caption, textAlign: 'center', marginVertical: 12 },
   error: { ...typography.caption, textAlign: 'center', marginVertical: 12 }
 });

@@ -22,6 +22,7 @@ import {
 } from '../../services/assessmentService';
 import { spacing, typography } from '../../design/tokens';
 import { useAppContext } from '../../state/AppContext';
+import { notifyCareProjectionChanged } from '../../services/careRefreshEvents';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Pss10Assessment'>;
 type ViewState = 'intro' | 'question' | 'result' | 'history';
@@ -148,6 +149,7 @@ export const Pss10AssessmentScreen = ({ navigation, route }: Props) => {
           return;
         }
         const completed = await completeAssessmentSession(session.id, sessionToken);
+        notifyCareProjectionChanged();
         setLatestResult(completed.result);
         setPreviousResult(completed.previousResult);
         const historyResponse = await getAssessmentHistory(sessionToken);
@@ -414,7 +416,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     ...typography.caption,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: MIND_ACCENT
   },
   title: {
@@ -482,7 +484,7 @@ const styles = StyleSheet.create({
   },
   panelTitle: {
     ...typography.bodyStrong,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: TEXT
   },
   panelCopy: {
@@ -536,7 +538,7 @@ const styles = StyleSheet.create({
   },
   questionText: {
     ...typography.section,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: TEXT
   },
   optionsStack: {
@@ -626,7 +628,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   scoreValue: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 68,
     lineHeight: 76,
     color: TEXT

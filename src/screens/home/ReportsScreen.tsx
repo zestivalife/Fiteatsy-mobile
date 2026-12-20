@@ -56,6 +56,7 @@ import {
   waitForReportAnalysis
 } from '../../services/reportUploadService';
 import {readReportMetadataCache,writeReportMetadataCache} from '../../services/reportMetadataCache';
+import { notifyCareProjectionChanged } from '../../services/careRefreshEvents';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type CategoryKey = 'Blood' | 'Metabolic' | 'Organs' | 'Thyroid' | 'Vitamins';
@@ -962,6 +963,7 @@ export const ReportsScreen = () => {
           biomarkerObservations: analysis.biomarkerObservations ?? [],
           healthScores: analysis.healthScores ?? []
         });
+        notifyCareProjectionChanged();
         setShowAnalysisReview(true);
         setReanalysisReportId(null);
         refreshReportData().catch(() => undefined);
@@ -1046,6 +1048,7 @@ export const ReportsScreen = () => {
         biomarkerObservations: analysis.biomarkerObservations ?? [],
         healthScores: analysis.healthScores ?? []
       });
+      notifyCareProjectionChanged();
       setShowAnalysisReview(true);
       await refreshReportData();
       setReanalysisReportId(null);
@@ -1197,7 +1200,7 @@ export const ReportsScreen = () => {
           </View>
           <Text style={[styles.noReportTitle, !isLight && styles.noReportTitleDark]}>Understand your health report</Text>
           <Text style={[styles.noReportCopy, !isLight && styles.noReportCopyDark]}>
-            Upload your blood or diagnostic report and Fiteatsy will organise your biomarkers, highlight important changes and help you understand what deserves attention.
+            Upload your blood or diagnostic report and Zestiva will organise your biomarkers, highlight important changes and help you understand what deserves attention.
           </Text>
           <Pressable accessibilityRole="button" style={styles.noReportUploadButton} onPress={() => setShowUploadSheet(true)}>
             <Text style={styles.noReportUploadText}>Upload Health Report</Text>
@@ -1228,7 +1231,7 @@ export const ReportsScreen = () => {
         <>
       <Card style={[styles.nuetraCard, !isLight && styles.nuetraCardDark]}>
         <View style={styles.nuetraBadge}>
-          <Text style={styles.nuetraBadgeText}>Fiteatsy AI</Text>
+          <Text style={styles.nuetraBadgeText}>Zestiva AI</Text>
         </View>
         <Text style={[styles.nuetraTitle, !isLight && styles.nuetraTitleDark]}>Your health at a glance</Text>
 
@@ -1263,7 +1266,7 @@ export const ReportsScreen = () => {
               : null
           }
         >
-          <Text style={[styles.askNuetra, !isLight && styles.askNuetraDark]}>Ask Fiteatsy anything →</Text>
+          <Text style={[styles.askNuetra, !isLight && styles.askNuetraDark]}>Ask Zestiva anything →</Text>
         </Pressable>
       </Card>
 
@@ -1343,7 +1346,7 @@ export const ReportsScreen = () => {
         <Card style={[styles.detailCard, !isLight && styles.detailCardDark]}>
           <Text style={[styles.detailTitle, !isLight && styles.detailTitleDark]}>Your First Report Is Your Baseline</Text>
           <Text style={[styles.detailEmpty, !isLight && styles.detailEmptyDark]}>
-            Upload a future report and Fiteatsy will compare matching biomarkers using verified units and reference ranges.
+            Upload a future report and Zestiva will compare matching biomarkers using verified units and reference ranges.
           </Text>
         </Card>
       )}
@@ -1362,7 +1365,7 @@ export const ReportsScreen = () => {
                 </Text>
               </View>
               <Text style={[styles.parameterRange, !isLight && styles.parameterRangeDark]}>Range: {parameter.referenceRange}</Text>
-              <Text style={[styles.parameterInsight, !isLight && styles.parameterInsightDark]}>{parameterInsights[parameter.name] ?? 'Fiteatsy is preparing a personalized insight...'}</Text>
+              <Text style={[styles.parameterInsight, !isLight && styles.parameterInsightDark]}>{parameterInsights[parameter.name] ?? 'Zestiva is preparing a personalized insight...'}</Text>
             </View>
           ))
         )}
@@ -1799,7 +1802,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 17,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: palette.textDark
   },
   headerCopy: {
@@ -1809,7 +1812,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
     fontSize: 9,
     letterSpacing: 2,
-    fontFamily: 'Exo_500Medium',
+    fontFamily: 'Roboto_500Medium',
     color: palette.textLight
   },
   profileSummaryCard: {
@@ -1831,7 +1834,7 @@ const styles = StyleSheet.create({
   },
   profileSummaryTitle: {
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: palette.textDark
   },
   profileSummaryTitleDark: {
@@ -1839,7 +1842,7 @@ const styles = StyleSheet.create({
   },
   profileSummaryPercent: {
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.success
   },
   profileSummaryBottomRow: {
@@ -1865,7 +1868,7 @@ const styles = StyleSheet.create({
   },
   profileSummaryAction: {
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.success
   },
   profileSummaryMissing: {
@@ -1904,7 +1907,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 22,
     lineHeight: 28,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: palette.textDark
   },
   noReportTitleDark: {
@@ -1931,7 +1934,7 @@ const styles = StyleSheet.create({
   },
   noReportUploadText: {
     fontSize: 15,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: '#071009'
   },
   noReportMetaRow: {
@@ -1947,7 +1950,7 @@ const styles = StyleSheet.create({
   noReportLearnMore: {
     marginTop: 16,
     fontSize: 13,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.success,
     textDecorationLine: 'underline'
   },
@@ -2008,7 +2011,7 @@ const styles = StyleSheet.create({
   heroToggleText: {
     fontSize: 12,
     color: '#000000',
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   heroTopRow: {
     flexDirection: 'row',
@@ -2026,7 +2029,7 @@ const styles = StyleSheet.create({
     fontSize: 56,
     marginTop: 4,
     lineHeight: 62,
-    fontFamily: 'Exo_400Regular'
+    fontFamily: 'Roboto_400Regular'
   },
   heroSub: {
     fontSize: 13,
@@ -2071,12 +2074,12 @@ const styles = StyleSheet.create({
   categoryName: {
     flex: 1,
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: palette.textMid
   },
   categoryScoreBadge: {
     fontSize: 16,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   miniTrack: {
     height: 7,
@@ -2090,13 +2093,13 @@ const styles = StyleSheet.create({
   categoryScore: {
     marginTop: 4,
     fontSize: 13,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: palette.textDark
   },
   categoryCaption: {
     marginTop: 5,
     fontSize: 11,
-    fontFamily: 'Exo_500Medium',
+    fontFamily: 'Roboto_500Medium',
     color: colors.textMuted
   },
   categoryCaptionDark: {
@@ -2117,7 +2120,7 @@ const styles = StyleSheet.create({
   seeAll: {
     fontSize: 12,
     color: palette.teal,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   nuetraCard: {
     borderRadius: 16,
@@ -2138,11 +2141,11 @@ const styles = StyleSheet.create({
   nuetraBadgeText: {
     color: colors.white,
     fontSize: 11,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   nuetraTitle: {
     fontSize: 17,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: '#000000',
     marginBottom: 6
   },
@@ -2155,7 +2158,7 @@ const styles = StyleSheet.create({
   askNuetra: {
     color: '#000000',
     fontSize: 13,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   shimmerBlock: {
     position: 'relative',
@@ -2185,7 +2188,7 @@ const styles = StyleSheet.create({
   },
   detailTitle: {
     fontSize: 16,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: palette.textDark,
     marginBottom: 10
   },
@@ -2217,7 +2220,7 @@ const styles = StyleSheet.create({
   comparisonTitle: {
     fontSize: 18,
     lineHeight: 24,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: palette.textDark
   },
   comparisonTitleDark: {
@@ -2236,7 +2239,7 @@ const styles = StyleSheet.create({
     paddingTop: 2,
     fontSize: 12,
     lineHeight: 20,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.success
   },
   comparisonStats: {
@@ -2259,7 +2262,7 @@ const styles = StyleSheet.create({
   comparisonStatValue: {
     fontSize: 24,
     lineHeight: 30,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   comparisonStatLabel: {
     marginTop: 2,
@@ -2287,7 +2290,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     fontSize: 12,
     lineHeight: 18,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     letterSpacing: 0.7,
     textTransform: 'uppercase'
   },
@@ -2306,7 +2309,7 @@ const styles = StyleSheet.create({
   comparisonMarkerName: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.textPrimary
   },
   comparisonMarkerValues: {
@@ -2320,7 +2323,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     textAlign: 'right',
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   comparisonFootnote: {
     marginTop: 14,
@@ -2344,12 +2347,12 @@ const styles = StyleSheet.create({
   parameterName: {
     color: palette.textDark,
     fontSize: 14,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   parameterValue: {
     color: palette.coral,
     fontSize: 14,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   parameterRange: {
     marginTop: 3,
@@ -2378,7 +2381,7 @@ const styles = StyleSheet.create({
   },
   actionPriority: {
     fontSize: 11,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: palette.teal,
     backgroundColor: palette.tealLight,
     paddingHorizontal: 7,
@@ -2387,7 +2390,7 @@ const styles = StyleSheet.create({
   },
   actionTitle: {
     fontSize: 14,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: palette.textDark,
     flex: 1
   },
@@ -2400,7 +2403,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
     color: palette.coral,
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   crossRow: {
     borderRadius: 12,
@@ -2442,7 +2445,7 @@ const styles = StyleSheet.create({
   trendChartName: {
     flex: 1,
     fontSize: 13,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: palette.textDark
   },
   trendChartNameDark: {
@@ -2453,7 +2456,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     fontSize: 11,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   trendChartBadgeGood: {
     color: palette.teal,
@@ -2503,7 +2506,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 17,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: palette.textDark
   },
   countChip: {
@@ -2515,7 +2518,7 @@ const styles = StyleSheet.create({
   countChipText: {
     color: palette.teal,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   historyActions: {
     flexDirection: 'row',
@@ -2532,7 +2535,7 @@ const styles = StyleSheet.create({
   deleteAllChipText: {
     color: palette.coral,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   disabledChip: {
     opacity: 0.45
@@ -2559,7 +2562,7 @@ const styles = StyleSheet.create({
   deleteText: {
     color: colors.white,
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   reportRow: {
     flexDirection: 'row',
@@ -2582,7 +2585,7 @@ const styles = StyleSheet.create({
   reportAvatarText: {
     color: colors.white,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   reportMiddle: {
     flex: 1,
@@ -2590,7 +2593,7 @@ const styles = StyleSheet.create({
   },
   reportLab: {
     fontSize: 15,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: palette.textDark
   },
   reportDate: {
@@ -2601,7 +2604,7 @@ const styles = StyleSheet.create({
   reportMeta: {
     fontSize: 12,
     marginTop: 2,
-    fontFamily: 'Exo_500Medium'
+    fontFamily: 'Roboto_500Medium'
   },
   metaBad: {
     color: palette.coral
@@ -2623,7 +2626,7 @@ const styles = StyleSheet.create({
   },
   scoreBadgeText: {
     fontSize: 17,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   fab: {
     position: 'absolute',
@@ -2668,7 +2671,7 @@ const styles = StyleSheet.create({
   confirmTitle: {
     fontSize: 20,
     color: palette.textDark,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     marginBottom: 8
   },
   confirmTitleDark: {
@@ -2686,7 +2689,7 @@ const styles = StyleSheet.create({
   confirmLabel: {
     fontSize: 12,
     color: palette.textDark,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     marginBottom: 6
   },
   confirmInput: {
@@ -2697,7 +2700,7 @@ const styles = StyleSheet.create({
     color: palette.textDark,
     paddingHorizontal: 12,
     fontSize: 14,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     marginBottom: 16
   },
   confirmInputDark: {
@@ -2724,7 +2727,7 @@ const styles = StyleSheet.create({
   confirmSecondaryText: {
     color: palette.textDark,
     fontSize: 14,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   confirmSecondaryTextDark: {
     color: colors.white
@@ -2740,7 +2743,7 @@ const styles = StyleSheet.create({
   confirmDangerText: {
     color: colors.white,
     fontSize: 14,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   sheetDismissZone: {
     flex: 1
@@ -2774,7 +2777,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: 20,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.white
   },
   sheetSubtitle: {
@@ -2840,7 +2843,7 @@ const styles = StyleSheet.create({
   },
   uploadMethodTitle: {
     fontSize: 15,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.white
   },
   uploadMethodCopy: {
@@ -2865,7 +2868,7 @@ const styles = StyleSheet.create({
   },
   uploadStatusTitle: {
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.textPrimary
   },
   uploadStatusText: {
@@ -2897,7 +2900,7 @@ const styles = StyleSheet.create({
   },
   retryBtnText: {
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.danger
   },
   fieldWrap: {
@@ -2941,7 +2944,7 @@ const styles = StyleSheet.create({
   },
   pickerDoneText: {
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.textPrimary
   },
   inputText: {
@@ -2960,7 +2963,7 @@ const styles = StyleSheet.create({
   readonlyChipText: {
     color: colors.textPrimary,
     fontSize: 12,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   privacyRow: {
     marginTop: 4,
@@ -2987,7 +2990,7 @@ const styles = StyleSheet.create({
   primaryBtnText: {
     color: colors.white,
     fontSize: 15,
-    fontFamily: 'Exo_600SemiBold'
+    fontFamily: 'Roboto_600SemiBold'
   },
   processingScreen: {
     flex: 1,
@@ -3012,7 +3015,7 @@ const styles = StyleSheet.create({
   },
   processingTitle: {
     fontSize: 20,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.white,
     marginBottom: 6,
     textAlign: 'center'
@@ -3021,7 +3024,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     fontSize: 12,
     color: colors.success,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     letterSpacing: 0.3
   },
   processingFileName: {
@@ -3048,7 +3051,7 @@ const styles = StyleSheet.create({
   },
   processingCancelText: {
     fontSize: 13,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.white
   },
   reviewBackdrop: {
@@ -3068,7 +3071,7 @@ const styles = StyleSheet.create({
   },
   reviewTitle: {
     fontSize: 18,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.textPrimary
   },
   reviewSubtitle: {
@@ -3084,13 +3087,13 @@ const styles = StyleSheet.create({
   reviewGood: {
     flex: 1,
     fontSize: 13,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.success
   },
   reviewBad: {
     flex: 1,
     fontSize: 13,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.danger
   },
   reviewList: {
@@ -3109,7 +3112,7 @@ const styles = StyleSheet.create({
   reviewSectionTitle: {
     marginBottom: 5,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.textPrimary
   },
   reviewAllGood: {
@@ -3140,7 +3143,7 @@ const styles = StyleSheet.create({
   },
   reviewSecondaryText: {
     fontSize: 14,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     color: colors.textSecondary
   },
   reviewPrimaryBtn: {
@@ -3153,7 +3156,7 @@ const styles = StyleSheet.create({
   },
   reviewPrimaryText: {
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.white
   },
   screenContentDark: {
@@ -3240,7 +3243,7 @@ const styles = StyleSheet.create({
   },
   profilePromptTitle: {
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: '#111827'
   },
   profilePromptTrack: {
@@ -3339,7 +3342,7 @@ const styles = StyleSheet.create({
   sortChipText: {
     color: '#475569',
     fontSize: 12,
-    fontFamily: 'Exo_500Medium'
+    fontFamily: 'Roboto_500Medium'
   },
   sortChipTextActive: {
     color: '#2E6B00'

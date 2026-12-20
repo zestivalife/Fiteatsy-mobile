@@ -264,7 +264,7 @@ export const TrackerDetailScreen = () => {
               <View style={styles.scoreLeft}>
                 <View style={styles.iconPill}>
                   <Text style={styles.iconText}>{params.icon}</Text>
-                  <Text style={[styles.iconPillTitle, { color: textPrimary }]}>Fiteatsy Score</Text>
+                  <Text style={[styles.iconPillTitle, { color: textPrimary }]}>Zestiva Score</Text>
                 </View>
                 <Text style={[styles.bigValue, { color: textPrimary }]}>{formatMetricValue(analysis.latest, params.unit)} {params.unit}</Text>
                 <Text style={[styles.scoreMeta, { color: textSecondary }]}>
@@ -303,7 +303,7 @@ export const TrackerDetailScreen = () => {
           </Card>
 
           <Card style={styles.summaryCard}>
-            <Text style={[styles.sectionTitle, { color: textPrimary }]}>Fiteatsy Summary</Text>
+            <Text style={[styles.sectionTitle, { color: textPrimary }]}>Zestiva Summary</Text>
             <Text style={[styles.summaryText, { color: textPrimary }]}>{analysis.summary}</Text>
             <Text style={[styles.deltaText, { color: textSecondary }]}>
               Δ prev {analysis.deltaFromPrevious >= 0 ? '+' : ''}
@@ -371,12 +371,12 @@ const styles = StyleSheet.create({
     ...typography.title,
     fontSize: 14,
     lineHeight: 18,
-    fontFamily: 'Exo_700Bold'
+    fontFamily: 'Roboto_700Bold'
   },
   subtitle: {
     ...typography.body,
     fontSize: 12,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     color: colors.textSecondary,
     marginTop: 2
   },
@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...typography.bodyStrong,
     fontSize: 14,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     marginBottom: 8
   },
   trendLegendRow: {

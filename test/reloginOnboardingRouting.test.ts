@@ -32,7 +32,7 @@ describe('logout and re-login routing contract', () => {
 
   test('login always resets navigation through the visible React splash', () => {
     expect(signIn).toContain("navigation.reset({ index: 0, routes: [{ name: 'Splash' }] })");
-    expect(splash).toContain('SPLASH_MIN_DURATION_MS = 1_200');
+    expect(splash).toContain('SPLASH_MIN_DURATION_MS = 3_500');
     expect(splash).toContain("navigation.replace('Main')");
   });
 });

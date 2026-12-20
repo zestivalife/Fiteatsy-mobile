@@ -2,8 +2,23 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 
+jest.mock('react-native-svg', () => ({
+  __esModule: true,
+  default: 'Svg',
+  Defs: 'Defs',
+  LinearGradient: 'LinearGradient',
+  Stop: 'Stop',
+  Text: 'SvgText'
+}));
+
+import { getZestivaGradientCoordinates } from '../src/components/ZestivaWordmark';
+
 const source = fs.readFileSync(
   path.join(process.cwd(), 'src/screens/auth/SplashScreen.tsx'),
+  'utf8'
+);
+const wordmark = fs.readFileSync(
+  path.join(process.cwd(), 'src/components/ZestivaWordmark.tsx'),
   'utf8'
 );
 const appConfig = JSON.parse(
@@ -49,21 +64,36 @@ const podfileLock = fs.readFileSync(
   'utf8'
 );
 
-describe('bounded static app intro contract', () => {
-  it('uses the supplied SVG without activating a native video decoder', () => {
-    expect(source).toContain("fiteatsy-logo.svg");
-    expect(source).not.toContain('expo-video');
-    expect(source).not.toContain('VideoView');
-    expect(source).not.toContain('.mp4');
+describe('cinematic app intro contract', () => {
+  it('layers the local splash video below an exact black overlay and the type-rendered wordmark', () => {
+    const videoPath = path.join(process.cwd(), 'src/assets/videos/zestiva-splash.mp4');
+
+    expect(source).toContain('ZestivaWordmark');
+    expect(source).toContain("from 'expo-video'");
+    expect(source).toContain("require('../../assets/videos/zestiva-splash.mp4')");
+    expect(source).toContain('<VideoView');
+    expect(source).toContain('contentFit="cover"');
+    expect(source).toContain('surfaceType="textureView"');
+    expect(source).toContain("backgroundColor: 'rgba(0, 0, 0, 0.7)'");
+    expect(source.indexOf('<VideoView')).toBeLessThan(source.indexOf('styles.videoOverlay'));
+    expect(source.indexOf('styles.videoOverlay')).toBeLessThan(source.indexOf('<ZestivaWordmark'));
+    expect(fs.statSync(videoPath).size).toBeLessThan(2 * 1024 * 1024);
     expect(source).toContain("backgroundColor: '#000000'");
   });
 
   it('enforces minimum display, timeout fallback, cleanup, and reduced motion', () => {
-    expect(source).toContain('SPLASH_MIN_DURATION_MS = 1_200');
+    expect(source).toContain('SPLASH_MIN_DURATION_MS = 3_500');
     expect(source).toContain('SPLASH_MAX_DURATION_MS = 10_000');
     expect(source).toContain('AccessibilityInfo.isReduceMotionEnabled()');
     expect(source).toContain('clearTimeout(minimumDurationTimer)');
     expect(source).toContain('clearTimeout(maximumDurationTimer)');
+    expect(source).toContain('const [baumansLoaded] = useFonts(baumansFontAssets);');
+    expect(source).toContain('const wordmarkReady = baumansLoaded && motionPreferenceResolved;');
+    expect(source).toContain('if (!wordmarkReady) return undefined;');
+    expect(source).toContain('{wordmarkReady ? <ZestivaWordmark');
+    expect(source).toContain("player.addListener('statusChange'");
+    expect(source).toContain("if (status === 'error') setVideoFailed(true);");
+    expect(source).toContain('player.pause()');
   });
 
   it('preserves every canonical post-startup route', () => {
@@ -79,7 +109,7 @@ describe('bounded static app intro contract', () => {
     expect(source).not.toContain("navigation.replace('HealthData'");
   });
 
-  it('keeps the native bootstrap unbranded and black before video playback', () => {
+  it('keeps the native bootstrap unbranded and black before JavaScript branding', () => {
     expect(appConfig.expo.splash).toEqual({
       resizeMode: 'contain',
       backgroundColor: '#000000'
@@ -114,13 +144,52 @@ describe('bounded static app intro contract', () => {
     }
   });
 
-  it('protects the current official logo by deterministic content hash', () => {
-    const logo = fs.readFileSync(
-      path.join(process.cwd(), 'src/assets/brand/fiteatsy-logo.svg')
+  it('uses one local, animated pastel gradient across the stationary Zestiva LIFE wordmark', () => {
+    const font = fs.readFileSync(path.join(process.cwd(), 'src/assets/fonts/Baumans-Regular.ttf'));
+    const licence = fs.readFileSync(path.join(process.cwd(), 'src/assets/fonts/Baumans-OFL.txt'), 'utf8');
+    expect(crypto.createHash('sha256').update(font).digest('hex')).toBe(
+      'fc224bf301c1c9204ab89fff5a8962472aea25af01a20223d8fe2aa69d06d6b9'
     );
-    expect(crypto.createHash('sha256').update(logo).digest('hex')).toBe(
-      '59bdffba51d80546750862b5366bde6ec06e6cb9f7b92c19bc99be0a2b7aab0e'
+    expect(licence).toContain('SIL OPEN FONT LICENSE');
+    expect(wordmark).toContain("id=\"zestivaLifePastelGradient\"");
+    expect(wordmark).toContain('ZESTIVA_GRADIENT_LOOP_MS = 5_000');
+    expect(wordmark).toContain('Animated.loop');
+    expect(wordmark).toContain('animation.stop()');
+    expect(wordmark).toContain('progress.addListener');
+    expect(wordmark).toContain('progress.removeListener(listenerId)');
+    expect(wordmark).toContain('fontFamily={baumansFontFamilies.regular}');
+    expect(wordmark).toContain('Zestiva');
+    expect(wordmark).toContain('LIFE');
+    for (const color of ['#FFB5C5', '#FFD0B0', '#FFF0B5', '#B9EFD0', '#B8E5FA', '#C5C4FA', '#E6C2F5']) {
+      expect(wordmark).toContain(color);
+    }
+  });
+
+  it('executes the non-degenerate triangular gradient coordinates over one five-second cycle', () => {
+    const topCentre = getZestivaGradientCoordinates(0);
+    const bottomRight = getZestivaGradientCoordinates(1 / 3);
+    const bottomLeft = getZestivaGradientCoordinates(2 / 3);
+    const complete = getZestivaGradientCoordinates(1);
+
+    expect(topCentre).toEqual({ x1: 180, y1: 0, x2: 180, y2: 108 });
+    expect(bottomRight).toEqual({ x1: 360, y1: 108, x2: 0, y2: 0 });
+    expect(bottomLeft).toEqual({ x1: 0, y1: 108, x2: 360, y2: 0 });
+    expect(complete).toEqual(topCentre);
+    [topCentre, bottomRight, bottomLeft].forEach(({ x1, y1, x2, y2 }) => {
+      expect(x1 === x2 && y1 === y2).toBe(false);
+    });
+  });
+
+  it('starts the minimum visible duration only after Baumans is ready', () => {
+    const minimumDurationEffect = source.slice(
+      source.indexOf('useEffect(() => {\n    if (!wordmarkReady) return undefined;'),
+      source.indexOf('useEffect(() => {\n    const maximumDurationTimer')
     );
+
+    expect(minimumDurationEffect).toContain('setMinimumDurationElapsed(true);');
+    expect(minimumDurationEffect).toContain('requestExit(false);');
+    expect(minimumDurationEffect).toContain('clearTimeout(minimumDurationTimer)');
+    expect(minimumDurationEffect).not.toContain('maximumDurationTimer');
   });
 
   it('pins native production builds to the production OTA channel', () => {

@@ -1,17 +1,33 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { HealthObservationDraft } from '../types';
 import type { LocalCanonicalHealthSnapshot } from './localHealthIntelligence';
-import { aggregateCanonicalHealthObservations, HEALTH_AGGREGATION_VERSION, type CanonicalDailyAggregate } from '@fiteatsy/health-intelligence';
+import { HEALTH_AGGREGATION_VERSION, type CanonicalDailyAggregate } from '@fiteatsy/health-intelligence';
+import {
+  acknowledgeShardedPending,
+  countShardedPending,
+  discardShardedPending,
+  healthObservationIdentity,
+  isHealthStorageV3Active,
+  persistShardedPresentation,
+  persistShardedRecords,
+  readShardedControlState,
+  readShardedQueueDiagnostics,
+  readShardedPending,
+  recomputeShardedAggregates,
+  migrateLegacyHealthStorage,
+  writeShardedControlState,
+  type HealthStorageLifecycle,
+  type ShardedControlState,
+  type StoredHealthRecord
+} from './healthSyncShardedStore';
 
-// V1 retained every HealthKit row in one monolithic JSON document. Opening that
-// document during a sync could amplify into >1.6 GiB of transient JS/native
-// allocations on a physical device. V2 deliberately starts a fresh bounded
-// raw queue while importing only V1's compact bootstrap projection.
-const STORE_VERSION = 2;
-const LEGACY_STORE_VERSION = 1;
+// V3 is a compact control document. Raw observation history and the pending
+// upload queue are stored separately by the V3 persistence module.
+const STORE_VERSION = 3;
+const LEGACY_STORE_VERSIONS = [2, 1] as const;
 const keyFor = (scope: string) => `@fiteatsy/health-sync-local-v${STORE_VERSION}:${scope}`;
 const bootstrapKeyFor = (scope: string) => `@fiteatsy/health-sync-bootstrap-v${STORE_VERSION}:${scope}`;
-const legacyBootstrapKeyFor = (scope: string) => `@fiteatsy/health-sync-bootstrap-v${LEGACY_STORE_VERSION}:${scope}`;
+const legacyBootstrapKeyFor = (scope: string, version: number) => `@fiteatsy/health-sync-bootstrap-v${version}:${scope}`;
 // Installation identity is independent of the raw-store schema generation.
 const INSTALLATION_KEY = '@fiteatsy/health-sync-installation-id';
 const PREVIOUS_INSTALLATION_KEY = '@fiteatsy/health-sync-local-v1:installation-id';
@@ -20,12 +36,10 @@ const LEGACY_KEYS = ['@fiteatsy/wearable-installation-id', '@fiteatsy/wearable-l
 // 5,914-record queue at 2026-11-13T10:34:45Z. Never touch newer records.
 const APPROVED_STALE_QUEUE_CUTOFF_ISO = '2026-11-13T10:35:00.000Z';
 const approvedCleanupKeyFor = (scope: string) => `@fiteatsy/approved-health-queue-cleanup-2026-11-13:${scope}`;
-const identity = (item: HealthObservationDraft) => item.syncKey
-  ?? `${item.sourceProvider}:${item.metricType}:${item.sourceRecordId ?? item.measuredAtISO}`;
+const identity = healthObservationIdentity;
 
-type StoredRecord = { observation: HealthObservationDraft; uploaded: boolean; updatedAtISO: string };
-export type HealthSyncLifecycleTimestamps = { lastHealthReadAtISO:string|null; lastSavedAtISO:string|null;
-  lastUploadedAtISO:string|null; lastFullySyncedAtISO:string|null };
+type StoredRecord = StoredHealthRecord;
+export type HealthSyncLifecycleTimestamps = HealthStorageLifecycle;
 type LocalSyncState = { records: Record<string, StoredRecord>; presentationRecords: Record<string, HealthObservationDraft>;
   cursors: Record<string, string>; providerConnected: boolean; canonicalScoreSnapshot: LocalCanonicalHealthSnapshot | null;
   aggregates:CanonicalDailyAggregate[]; aggregatesDirty:boolean; lifecycle:HealthSyncLifecycleTimestamps };
@@ -43,13 +57,15 @@ const serializeScopeOperation = <T>(scope: string, operation: () => Promise<T>):
 
 const readState = async (scope: string): Promise<LocalSyncState> => {
   try {
-    const raw = await AsyncStorage.getItem(keyFor(scope));
-    if (!raw) return emptyState();
-    const parsed = JSON.parse(raw) as Partial<LocalSyncState>;
+    const parsed = await readShardedControlState(scope) as ShardedControlState | null;
+    if (!parsed) return emptyState();
+    const candidateSnapshot = parsed.canonicalScoreSnapshot;
     return { records: parsed.records ?? {}, presentationRecords: parsed.presentationRecords ?? {},
       cursors: parsed.cursors ?? {}, providerConnected: parsed.providerConnected === true,
-      canonicalScoreSnapshot: parsed.canonicalScoreSnapshot?.calculationVersion === 'HEALTH_INTELLIGENCE_V1'
-        ? parsed.canonicalScoreSnapshot : null,
+      canonicalScoreSnapshot: candidateSnapshot != null && typeof candidateSnapshot === 'object'
+        && 'calculationVersion' in candidateSnapshot
+        && candidateSnapshot.calculationVersion === 'HEALTH_INTELLIGENCE_V1'
+        ? candidateSnapshot as LocalCanonicalHealthSnapshot : null,
       aggregates:(parsed.aggregates??[]).filter(item=>item.aggregateVersion===HEALTH_AGGREGATION_VERSION),
       aggregatesDirty:parsed.aggregatesDirty===true||(parsed.aggregates??[]).some(item=>item.aggregateVersion!==HEALTH_AGGREGATION_VERSION),
       lifecycle:{...emptyState().lifecycle,...parsed.lifecycle} };
@@ -58,11 +74,16 @@ const readState = async (scope: string): Promise<LocalSyncState> => {
   }
 };
 
-const writeState = (scope: string, state: LocalSyncState) =>
-  AsyncStorage.multiSet([
+const ensureWritableStorage = (scope: string) => migrateLegacyHealthStorage(scope, -new Date().getTimezoneOffset());
+
+const writeState = async (scope: string, state: LocalSyncState) => {
+  await ensureWritableStorage(scope);
+  const pendingUploadCount = await countShardedPending(scope);
+  await writeShardedControlState(scope, state);
+  await AsyncStorage.multiSet([
     [keyFor(scope), JSON.stringify(state)],
     [bootstrapKeyFor(scope), JSON.stringify({
-      pendingUploadCount: Object.values(state.records).filter((record) => !record.uploaded).length,
+      pendingUploadCount,
       providerConnected: state.providerConnected,
       canonicalScoreSnapshot: state.canonicalScoreSnapshot,
       aggregates: state.aggregates,
@@ -70,6 +91,7 @@ const writeState = (scope: string, state: LocalSyncState) =>
       lifecycle: state.lifecycle
     })]
   ]);
+};
 
 const emptyBootstrapSnapshot = () => ({
   pendingUploadCount: 0, providerConnected: false, canonicalScoreSnapshot: null as LocalCanonicalHealthSnapshot | null,
@@ -79,8 +101,16 @@ const emptyBootstrapSnapshot = () => ({
 const readBootstrapSnapshot = async (scope: string) => {
   // The legacy bootstrap is intentionally small and contains the last display
   // projection. Never fall back to the legacy raw-history key.
-  const raw = await AsyncStorage.getItem(bootstrapKeyFor(scope))
-    ?? await AsyncStorage.getItem(legacyBootstrapKeyFor(scope));
+  // The bounded V3 projection is safe to read directly. It is written only
+  // after migration commits, so startup need not inspect activation metadata
+  // before restoring its small display snapshot.
+  let raw = await AsyncStorage.getItem(bootstrapKeyFor(scope));
+  if (!raw) {
+    for (const version of LEGACY_STORE_VERSIONS) {
+      raw = await AsyncStorage.getItem(legacyBootstrapKeyFor(scope, version));
+      if (raw) break;
+    }
+  }
   if (!raw) return emptyBootstrapSnapshot();
   try {
     const parsed = JSON.parse(raw) as Partial<Pick<LocalSyncState,
@@ -118,41 +148,29 @@ export const persistLocalHealthPresentationObservations = (
   scope: string,
   observations: HealthObservationDraft[]
 ) => serializeScopeOperation(scope, async () => {
+  await ensureWritableStorage(scope);
   const state = await readState(scope);
-  for (const observation of observations) state.presentationRecords[identity(observation)] = observation;
+  await persistShardedPresentation(scope, observations, -new Date().getTimezoneOffset());
+  for (const observation of observations) {
+    const previous = state.presentationRecords[observation.metricType];
+    if (!previous || observation.measuredAtISO >= previous.measuredAtISO) state.presentationRecords[observation.metricType] = observation;
+  }
   if(observations.length)state.aggregatesDirty=true;
   await writeState(scope, state);
 });
 
 export const countPendingLocalObservations = (scope: string) =>
-  serializeScopeOperation(scope, async () => {
-    const state = await readState(scope);
-    return Object.values(state.records).filter((record) => !record.uploaded).length;
-  });
+  serializeScopeOperation(scope, () => countShardedPending(scope));
 
 export const readLocalHealthQueueDiagnostics = (scope: string, nowMs = Date.now()) =>
-  serializeScopeOperation(scope, async () => {
-    const pending = Object.values((await readState(scope)).records).filter((record) => !record.uploaded);
-    const oldest = pending.reduce<number|null>((value, record) => {
-      const timestamp = Date.parse(record.updatedAtISO);
-      return Number.isFinite(timestamp) && (value == null || timestamp < value) ? timestamp : value;
-    }, null);
-    return { pendingCount: pending.length, oldestPendingAgeMs: oldest == null ? null : Math.max(0, nowMs - oldest) };
-  });
+  serializeScopeOperation(scope, () => readShardedQueueDiagnostics(scope, nowMs));
 
 export const performApprovedStaleHealthQueueCleanup = (scope: string) =>
   serializeScopeOperation(scope, async () => {
+    if (!await isHealthStorageV3Active(scope)) return 0;
     const markerKey = approvedCleanupKeyFor(scope);
     if (await AsyncStorage.getItem(markerKey)) return 0;
-    const state = await readState(scope);
-    let removed = 0;
-    for (const [recordKey, record] of Object.entries(state.records)) {
-      if (!record.uploaded && record.updatedAtISO <= APPROVED_STALE_QUEUE_CUTOFF_ISO) {
-        delete state.records[recordKey];
-        removed += 1;
-      }
-    }
-    await writeState(scope, state);
+    const removed = await discardShardedPending(scope, (record) => record.updatedAtISO <= APPROVED_STALE_QUEUE_CUTOFF_ISO);
     await AsyncStorage.setItem(markerKey, APPROVED_STALE_QUEUE_CUTOFF_ISO);
     return removed;
   });
@@ -163,14 +181,8 @@ const ACTIVITY_UPLOAD_METRICS = new Set(['steps','distance','active_energy','act
  * The new daily platform snapshots are then persisted with stable identities. */
 export const discardObsoletePendingActivityUploads = (scope:string) =>
   serializeScopeOperation(scope,async()=>{
-    const state=await readState(scope);let removed=0;
-    for(const [recordKey,record] of Object.entries(state.records)){
-      if(!record.uploaded&&ACTIVITY_UPLOAD_METRICS.has(record.observation.metricType)){
-        delete state.records[recordKey];removed+=1;
-      }
-    }
-    if(removed)await writeState(scope,state);
-    return removed;
+    if (!await isHealthStorageV3Active(scope)) return 0;
+    return discardShardedPending(scope, (record) => ACTIVITY_UPLOAD_METRICS.has(record.observation.metricType));
   });
 
 export const readLocalHealthProviderConnected = (scope: string) =>
@@ -188,8 +200,14 @@ export const readLocalCanonicalHealthSnapshot = (scope: string) =>
 
 export const persistLocalCanonicalHealthSnapshot = (scope: string, snapshot: LocalCanonicalHealthSnapshot) =>
   serializeScopeOperation(scope, async () => {
+    if (await isHealthStorageV3Active(scope)) {
+      const state = await readState(scope);
+      state.canonicalScoreSnapshot = snapshot;
+      await writeState(scope, state);
+      return;
+    }
     const current = await readBootstrapSnapshot(scope);
-    await AsyncStorage.setItem(bootstrapKeyFor(scope), JSON.stringify({ ...current, canonicalScoreSnapshot: snapshot }));
+    await AsyncStorage.setItem(legacyBootstrapKeyFor(scope, 2), JSON.stringify({ ...current, canonicalScoreSnapshot: snapshot }));
   });
 
 export const readLocalHealthAggregates = (scope:string) => serializeScopeOperation(scope,async()=>(await readState(scope)).aggregates);
@@ -211,22 +229,16 @@ export const persistLocalHealthAggregates = (scope:string,aggregates:CanonicalDa
 /** Rebuilds from the complete retained account/platform window. The raw write,
  * dirty marker and this replacement are serialized so a crash is detectable. */
 export const recomputeLocalHealthAggregates = (scope:string,readAtISO:string,fallbackOffsetMinutes:number,nowMs=Date.now()) =>
-  serializeScopeOperation(scope,async()=>{const state=await readState(scope);
-    const input=[...Object.values(state.records).map(record=>record.observation),...Object.values(state.presentationRecords)]
-      .map(item=>({...item,sourceProvider:item.sourceMetadata?.measurementMethod==='HEALTHKIT_DAILY_CUMULATIVE_STATISTIC'
-        ?'platform_aggregate':item.sourceProvider}));
-    state.aggregates=aggregateCanonicalHealthObservations(input,{fallbackOffsetMinutes,nowMs});
+  serializeScopeOperation(scope,async()=>{await ensureWritableStorage(scope);const state=await readState(scope);
+    state.aggregates=await recomputeShardedAggregates(scope,fallbackOffsetMinutes,nowMs);
     state.aggregatesDirty=false;state.canonicalScoreSnapshot=null;
     state.lifecycle={...state.lifecycle,lastHealthReadAtISO:readAtISO,lastSavedAtISO:new Date(nowMs).toISOString()};
     await writeState(scope,state);return state.aggregates;
   });
 export const ensureLocalHealthAggregatesCurrent=(scope:string,fallbackOffsetMinutes:number,nowMs=Date.now())=>
-  serializeScopeOperation(scope,async()=>{const state=await readState(scope);
+  serializeScopeOperation(scope,async()=>{await ensureWritableStorage(scope);const state=await readState(scope);
     if(!state.aggregatesDirty&&state.aggregates.every(item=>item.aggregateVersion===HEALTH_AGGREGATION_VERSION))return state.aggregates;
-    const input=[...Object.values(state.records).map(record=>record.observation),...Object.values(state.presentationRecords)]
-      .map(item=>({...item,sourceProvider:item.sourceMetadata?.measurementMethod==='HEALTHKIT_DAILY_CUMULATIVE_STATISTIC'
-        ?'platform_aggregate':item.sourceProvider}));
-    state.aggregates=aggregateCanonicalHealthObservations(input,{fallbackOffsetMinutes,nowMs});state.aggregatesDirty=false;
+    state.aggregates=await recomputeShardedAggregates(scope,fallbackOffsetMinutes,nowMs);state.aggregatesDirty=false;
     state.canonicalScoreSnapshot=null;state.lifecycle={...state.lifecycle,lastSavedAtISO:new Date(nowMs).toISOString()};
     await writeState(scope,state);return state.aggregates;
   });
@@ -266,8 +278,10 @@ export const persistLocalSyncBatch = (
   observations: HealthObservationDraft[],
   cursors: Record<string, string>
 ) => serializeScopeOperation(scope, async () => {
+  await ensureWritableStorage(scope);
   const state = await readState(scope);
   const updatedAtISO = new Date().toISOString();
+  await persistShardedRecords(scope, observations.map((observation) => ({ observation, uploaded: false, updatedAtISO })), -new Date().getTimezoneOffset());
   for (const observation of observations) {
     if(observation.deleted&&observation.sourceRecordId){
       for(const [existingKey,existing] of Object.entries(state.records)){
@@ -279,10 +293,11 @@ export const persistLocalSyncBatch = (
           delete state.presentationRecords[existingKey];
       }
     }
-    const recordKey = identity(observation);
-    const previous = state.records[recordKey];
-    const unchanged = previous && JSON.stringify(previous.observation) === JSON.stringify(observation);
-    state.records[recordKey] = { observation, uploaded: unchanged ? previous.uploaded : false, updatedAtISO };
+    if (observation.deleted) continue;
+    const previous = state.records[observation.metricType];
+    if (!previous || observation.measuredAtISO >= previous.observation.measuredAtISO) {
+      state.records[observation.metricType] = { observation, uploaded: false, updatedAtISO };
+    }
   }
   if(observations.length){state.aggregatesDirty=true;state.canonicalScoreSnapshot=null;}
   state.cursors = { ...state.cursors, ...cursors };
@@ -290,19 +305,11 @@ export const persistLocalSyncBatch = (
 });
 
 export const readPendingLocalObservations = (scope: string, limit = 250) => serializeScopeOperation(scope, async () => {
-  const state = await readState(scope);
-  return Object.entries(state.records)
-    .filter(([, record]) => !record.uploaded)
-    .sort(([, left], [, right]) => left.updatedAtISO.localeCompare(right.updatedAtISO))
-    .slice(0, limit)
-    .map(([recordKey, record]) => ({ recordKey, observation: record.observation }));
+  return readShardedPending(scope, limit);
 });
 
 export const acknowledgeLocalObservations = (scope: string, recordKeys: string[]) => serializeScopeOperation(scope, async () => {
-  const state = await readState(scope);
-  for (const recordKey of recordKeys) {
-    const record = state.records[recordKey];
-    if (record) state.records[recordKey] = { ...record, uploaded: true };
-  }
-  await writeState(scope, state);
+  await ensureWritableStorage(scope);
+  await acknowledgeShardedPending(scope, recordKeys);
+  await writeState(scope, await readState(scope));
 });

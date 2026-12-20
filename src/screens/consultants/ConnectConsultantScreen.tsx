@@ -8,6 +8,7 @@ import { getThemeColors, typography } from '../../design/tokens';
 import { RootStackParamList } from '../../navigation/types';
 import { useAppContext } from '../../state/AppContext';
 import { connectExternalConsultant, ConnectionPreview, ConsultantScope, previewExternalConsultant } from '../../services/externalConsultantService';
+import { notifyCareProjectionChanged } from '../../services/careRefreshEvents';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ConnectConsultant'>;
 const scopeCopy: Record<ConsultantScope, { title: string; detail: string }> = {
@@ -21,7 +22,7 @@ export const ConnectConsultantScreen = ({ navigation }: Props) => {
   useEffect(() => () => { setPin(''); setPreview(null); setAccepted([]); }, []);
   const normalized = useMemo(() => pin.replace(/\D/g, '').slice(0, 6), [pin]);
   const review = async () => { setBusy(true); setError(null); try { const result = await previewExternalConsultant(normalized); setPreview(result); setAccepted(result.requested_scopes); } catch (reason) { setError(reason instanceof Error ? reason.message : 'PIN verification failed.'); } finally { setBusy(false); } };
-  const connect = async () => { if (!preview || accepted.length === 0) return; setBusy(true); setError(null); try { const result = await connectExternalConsultant(normalized, accepted, replayKey.current); setPin(''); setPreview(null); navigation.replace('ConsultantConnectionDetails', { connectionId: result.connection_id }); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Connection failed.'); } finally { setBusy(false); } };
+  const connect = async () => { if (!preview || accepted.length === 0) return; setBusy(true); setError(null); try { const result = await connectExternalConsultant(normalized, accepted, replayKey.current); notifyCareProjectionChanged(); setPin(''); setPreview(null); navigation.replace('ConsultantConnectionDetails', { connectionId: result.connection_id }); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Connection failed.'); } finally { setBusy(false); } };
   const toggle = (scope: ConsultantScope) => setAccepted((current) => current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]);
   const consultantName = preview?.consultant?.display_name || 'Consultant profile unavailable';
 

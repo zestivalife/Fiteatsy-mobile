@@ -54,7 +54,7 @@ export const PaymentSuccessScreen = ({ navigation, route }: Props) => {
           <PrimaryButton title="Retry confirmation" onPress={() => { void loadSubscription(); }} />
         </> : subscription?.status === 'ACTIVE' || subscription?.status === 'EXPIRING_SOON' ? <>
           <Text style={[styles.title, { color: palette.textPrimary }]}>You’re all set</Text>
-          <Text style={[styles.body, { color: palette.textSecondary }]}>Your Fiteatsy subscription is active and premium access follows your account.</Text>
+          <Text style={[styles.body, { color: palette.textSecondary }]}>Your Zestiva subscription is active and premium access follows your account.</Text>
           <Text style={[styles.detail, { color: palette.textPrimary }]}>{subscription.subscription?.planName}</Text>
           {priceBreakup ? <View style={styles.breakup}>
             <Text style={[styles.breakupText, { color: palette.textSecondary }]}>Plan price {formatMinorPrice(priceBreakup.baseAmountMinor)}</Text>
@@ -98,23 +98,23 @@ const styles = StyleSheet.create({
     width: 64
   },
   title: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 32,
     lineHeight: 38
   },
   body: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 16,
     lineHeight: 24
   },
   detail: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 20,
     lineHeight: 26
   },
   link: {
     color: '#64D900',
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 15,
     textAlign: 'center'
   },
@@ -123,11 +123,11 @@ const styles = StyleSheet.create({
     marginTop: 4
   },
   breakupText: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 14
   },
   total: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 18,
     marginTop: 4
   }

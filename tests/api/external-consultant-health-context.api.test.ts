@@ -6,6 +6,8 @@ import { pss10Items } from '../../backend/src/modules/assessments/assessment-def
 import { authHeaders, createAuthenticatedSession } from '../helpers/auth.js';
 import { getJson, patchJson, postJson, putJson } from '../helpers/http.js';
 import { resetTestState, startTestServer } from '../helpers/testServer.js';
+import { getClientByAccountUserId } from '../../backend/src/modules/client/client.repository.js';
+import { createHealthScore } from '../../backend/src/modules/intelligence/health-scores.repository.js';
 
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 
@@ -87,6 +89,25 @@ test('delegated health context omits preferences and assessment when their conse
   assert.equal(delegated.body.foodPreferences, null);
   assert.equal(delegated.body.assessment, null);
   assert.notEqual(delegated.body.measurements, null);
+});
+
+test('delegated Care evidence is projected only from the connected member and filtered by existing consent scopes', async () => {
+  const client = await createAuthenticatedSession(server.baseUrl, {
+    name: 'Delegated Care Evidence Client', email: `delegated-care-${Date.now()}@example.com`
+  });
+  const owner = await getClientByAccountUserId(client.current.body.accountId);
+  assert.ok(owner);
+  const healthDay = new Date().toISOString().slice(0, 10);
+  const score = await createHealthScore({ accountId: client.current.body.accountId, clientId: owner.id }, {
+    scoreType: 'recovery', scoreValue: 74, scoreStatus: 'available', confidence: 0.8,
+    inputSummary: { fixture: 'delegated-care-evidence' }, calculationVersion: 'CARE_TEST_V1', healthDay
+  });
+  const delegated = await getJson(server.baseUrl, `/v1/internal/external-consultant-access/${client.current.body.accountId}/care-evidence?period=7&healthDay=${healthDay}`, {
+    headers: { 'x-zestiva-delegation': sign(client.current.body.accountId, ['HEALTH_SUMMARY']) }
+  });
+  assert.equal(delegated.response.status, 200, JSON.stringify(delegated.body));
+  assert.equal(delegated.body.evidence.some((item: { id: string; scope: string }) => item.id === `score:${score.id}` && item.scope === 'HEALTH_SUMMARY'), true);
+  assert.equal(delegated.body.evidence.some((item: { scope: string }) => item.scope === 'PROFILE'), false);
 });
 
 test('delegated energy estimate uses authoritative stored inputs, explicit activity assumption, and consent', async () => {

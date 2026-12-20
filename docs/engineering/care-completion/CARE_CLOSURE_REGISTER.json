@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1.0",
+  "generatedFor": "Zestiva Care Intelligence and Nuetra Professional Communication",
+  "sourceBaseline": {
+    "fiteatsyMobileAndBackend": "5c97e2b453ee45c08325980dc15d5e63c6bfb1d2",
+    "nuetraProfessional": "bc4ea1819e6b97516cba4e7e0a60aa57a94f3bc3"
+  },
+  "stateSemantics": {
+    "AVAILABLE": "The existing authority returned compatible, eligible evidence for the requested calculation.",
+    "PARTIAL": "Some compatible evidence exists, but a required comparison or complete coverage is absent.",
+    "UNAVAILABLE": "The existing API contract calls this NOT_AVAILABLE; no value is substituted.",
+    "STALE": "Not represented by the current approved Care calculation contract. No staleness threshold is inferred.",
+    "INSUFFICIENT": "Not represented by the current approved Care calculation contract. No coverage denominator is invented.",
+    "NOT_APPLICABLE": "The requested calculation has no approved authority for the supplied evidence."
+  },
+  "calculationFamilies": [
+    {"id":"CARE-001","name":"Diet adherence","authority":"Published-plan adherence projection","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Only applicable published-plan evidence; food diary entries are not asserted as adherence."},
+    {"id":"CARE-002","name":"Meal logging consistency","authority":"Published meal records","source":"backend/src/modules/care/care-calculations.ts#nutritionCoverage","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Recorded coverage is not diet adherence."},
+    {"id":"CARE-003","name":"Medication adherence","authority":"Existing medication schedule and adherence summary","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Only the existing 7- and 30-day authority is used."},
+    {"id":"CARE-004","name":"Medication exceptions","authority":"Existing missed and skipped dose outcomes","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Unrecorded medication is not interpreted as missed."},
+    {"id":"CARE-005","name":"Activity achievement","authority":"Canonical steps and one unambiguous approved goal","source":"backend/src/modules/care/care-calculations.ts#activeGoal","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Missing steps remain missing; no target produces NOT_AVAILABLE."},
+    {"id":"CARE-006","name":"Activity consistency","authority":"Canonical daily aggregate","source":"backend/src/modules/care/care-calculations.ts#metricCalculation","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Recorded-day average only."},
+    {"id":"CARE-007","name":"Hydration achievement","authority":"Published-plan hydration target and canonical hydration observations","source":"backend/src/modules/care/care-calculations.ts#metricSumByDay","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"No published target produces NOT_AVAILABLE."},
+    {"id":"CARE-008","name":"Sleep consistency","authority":"Canonical sleep aggregates","source":"backend/src/modules/care/care-calculations.ts#metricCalculation","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Not a competing sleep score."},
+    {"id":"CARE-009","name":"Recovery trends","authority":"Persisted Recovery scores","source":"backend/src/modules/care/care-calculations.ts#scoreCalculation","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Only eligible persisted score records are included."},
+    {"id":"CARE-010","name":"Calm trends","authority":"Persisted Calm scores","source":"backend/src/modules/care/care-calculations.ts#scoreCalculation","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Existing Calm methodology is unchanged."},
+    {"id":"CARE-011","name":"Mind trends","authority":"Persisted Mind scores or current Mind composite","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["test/careMessagingRuntimeContract.test.ts"],"limitations":"Only compatible persisted evidence is compared."},
+    {"id":"CARE-012","name":"Stress trends","authority":"Compatible PSS-10 assessments","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Instrument and scoring versions must be compatible."},
+    {"id":"CARE-013","name":"Weight trends","authority":"Canonical weight observations","source":"backend/src/modules/care/care-calculations.ts#metricCalculation","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"No health-improvement conclusion is inferred from weight change."},
+    {"id":"CARE-014","name":"BMI intelligence","authority":"Existing health metrics authority","source":"backend/src/modules/care/care-calculations.ts#healthMetrics","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Uses the existing profile authority."},
+    {"id":"CARE-015","name":"Energy requirements","authority":"Existing BMR and TDEE health metrics","source":"backend/src/modules/care/care-calculations.ts#healthMetrics","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"No alternative BMR or TDEE formula is created."},
+    {"id":"CARE-016","name":"Energy balance","authority":"None","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"NOT_APPLICABLE","tests":["tests/api/care-overview.api.test.ts"],"limitations":"No approved estimated-expenditure and intake compatibility methodology exists."},
+    {"id":"CARE-017","name":"Cardiovascular trends","authority":"Canonical resting-heart-rate aggregates","source":"backend/src/modules/care/care-calculations.ts#metricCalculation","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"No unsupported cardiovascular composite is inferred."},
+    {"id":"CARE-018","name":"Biomarker trends","authority":"Confirmed comparable biomarker observations","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Comparable units and records are required."},
+    {"id":"CARE-019","name":"Reference-range observations","authority":"Reported laboratory reference range","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"No range is independently inferred."},
+    {"id":"CARE-020","name":"Lifestyle consistency","authority":"Existing health profile","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"PARTIALLY_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"There is no approved longitudinal lifestyle authority."},
+    {"id":"CARE-021","name":"Assessment freshness","authority":"PSS-10 completion timestamp","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Age is reported; no reassessment deadline is invented."},
+    {"id":"CARE-022","name":"Evidence completeness","authority":"Canonical aggregate coverage","source":"backend/src/modules/care/care-calculations.ts#buildCareCalculations","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Available metric types, not an invented expected-data denominator."},
+    {"id":"CARE-023","name":"Cross-domain intelligence","authority":"Compatible Care calculations and evidence IDs","source":"backend/src/modules/care/care-calculations.ts#buildCareCrossDomainInsights","status":"SOURCE_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"Associations only; no causal statement."},
+    {"id":"CARE-024","name":"Health improvement intelligence","authority":"Prioritised deterministic Care observations","source":"backend/src/modules/care/care.service.ts#getCareOverview","status":"PARTIALLY_IMPLEMENTED","tests":["tests/api/care-overview.api.test.ts"],"limitations":"No general health-improvement clinical methodology is inferred."},
+    {"id":"CARE-025","name":"Personalised next actions","authority":"Existing available Care destinations","source":"backend/src/modules/care/care-calculations.ts#buildCareNextActions","status":"SOURCE_IMPLEMENTED","tests":["test/careExperience.test.ts"],"limitations":"Actions navigate to existing features and are not medical recommendations."}
+  ],
+  "messaging": {
+    "authority": "Nuetra external_fiteatsy_care_conversations and external_fiteatsy_care_messages",
+    "connectionScope": "Existing active connection, consent scope, tenant and consultant authority checks",
+    "clientQuota": "Four accepted client messages per UTC calendar day, atomically guarded by PostgreSQL advisory transaction lock and daily quota row",
+    "clientLimit": "160 Unicode code points, enforced by both Fiteatsy and Nuetra routes",
+    "idempotency": "Authoritative unique client idempotency key",
+    "notification": "Safe in-app notification records only; no health details in title or body",
+    "unresolved": [
+      "Client-timezone quota reset policy has no existing authoritative timezone source; UTC is retained and surfaced as next_reset_at.",
+      "A durable external notification retry worker is not present; failed best-effort delivery is isolated from accepted message persistence and recorded as pending metadata.",
+      "Physical push-notification delivery is not claimed.",
+      "The existing authorised Client 360 surface is connection-scoped; a global professional conversation inbox would require a separately authorised tenant and assignment query."
+    ]
+  },
+  "validation": {
+    "local": "See CARE_ENGINEERING_CLOSURE.md for actual commands and results.",
+    "isolatedPostgreSQL": "Required for database and cross-service acceptance; unavailable in the local execution environment.",
+    "production": "Not authorised and not attempted."
+  }
+}

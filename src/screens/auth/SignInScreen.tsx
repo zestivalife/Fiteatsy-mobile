@@ -154,7 +154,7 @@ export const SignInScreen = ({ navigation }: Props) => {
           />
 
           <Pressable accessibilityRole="button" onPress={() => navigation.navigate('SignUp')}>
-            <Text style={[styles.otpLink, { color: themeColors.blue }]}>Register with Fiteatsy</Text>
+            <Text style={[styles.otpLink, { color: themeColors.blue }]}>Register with Zestiva</Text>
           </Pressable>
         </View>
       </View>
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   },
   kicker: {
     ...typography.caption,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     letterSpacing: 0.8,
     textTransform: 'uppercase'
   },

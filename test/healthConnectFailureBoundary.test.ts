@@ -1,6 +1,7 @@
 jest.mock('react-native', () => ({ Platform: { OS: 'android', Version: 35 } }));
 jest.mock('react-native-health-connect', () => ({
   SdkAvailabilityStatus: { SDK_AVAILABLE: 3 },
+  getChanges: jest.fn(),
   getGrantedPermissions: jest.fn(),
   getSdkStatus: jest.fn(),
   initialize: jest.fn(),
@@ -9,6 +10,7 @@ jest.mock('react-native-health-connect', () => ({
 }));
 
 import {
+  getChanges,
   getGrantedPermissions,
   getSdkStatus,
   initialize,
@@ -229,5 +231,60 @@ describe('Health Connect native failure boundary', () => {
 
     await expect(syncFromHealthConnect()).rejects.toThrow('health_connect_unavailable_0');
     expect(readRecords).not.toHaveBeenCalled();
+  });
+
+  it('uses a saved Health Connect change token for an incremental refresh', async () => {
+    prepareAvailableProvider();
+    const measuredAtISO = new Date().toISOString();
+    (getChanges as jest.Mock).mockResolvedValue({
+      upsertionChanges: [{ record: {
+        recordType: 'Weight', time: measuredAtISO, weight: { inKilograms: 72 },
+        metadata: { id: 'weight-incremental', dataOrigin: 'test.health' }
+      } }],
+      deletionChanges: [],
+      nextChangesToken: 'cursor-next',
+      hasMore: false,
+      changesTokenExpired: false
+    });
+
+    const payload = await syncFromHealthConnect('cursor-current');
+
+    expect(readRecords).not.toHaveBeenCalled();
+    expect(getChanges).toHaveBeenCalledWith(expect.objectContaining({ changesToken: 'cursor-current' }));
+    expect(payload.anchors).toEqual({ __changes__: 'cursor-next' });
+    expect(payload.observations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ metricType: 'weight', sourceRecordId: 'weight-incremental' })
+    ]));
+  });
+
+  it('honours an explicit backfill by rebuilding the approved history window', async () => {
+    prepareAvailableProvider();
+    (readRecords as jest.Mock).mockResolvedValue({ records: [] });
+    (getChanges as jest.Mock).mockResolvedValue({
+      upsertionChanges: [], deletionChanges: [], nextChangesToken: 'fresh-baseline', hasMore: false, changesTokenExpired: false
+    });
+
+    const payload = await syncFromHealthConnect('cursor-current', { forceBackfill: true });
+
+    expect(readRecords).toHaveBeenCalled();
+    expect(getChanges).toHaveBeenCalledWith(expect.objectContaining({ changesToken: undefined }));
+    expect(payload.anchors).toEqual({ __changes__: 'fresh-baseline' });
+  });
+
+  it('recovers an expired change token through a fresh baseline without dropping observations', async () => {
+    prepareAvailableProvider();
+    (readRecords as jest.Mock).mockResolvedValue({ records: [] });
+    (getChanges as jest.Mock)
+      .mockResolvedValueOnce({
+        upsertionChanges: [], deletionChanges: [], nextChangesToken: 'expired', hasMore: false, changesTokenExpired: true
+      })
+      .mockResolvedValueOnce({
+        upsertionChanges: [], deletionChanges: [], nextChangesToken: 'replacement', hasMore: false, changesTokenExpired: false
+      });
+
+    const payload = await syncFromHealthConnect('expired-token');
+
+    expect(readRecords).toHaveBeenCalled();
+    expect(payload.anchors).toEqual({ __changes__: 'replacement' });
   });
 });

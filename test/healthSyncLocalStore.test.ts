@@ -4,6 +4,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: jest.fn(async (key: string) => mockStorage.get(key) ?? null),
     setItem: jest.fn(async (key: string, value: string) => { mockStorage.set(key, value); }),
+    removeItem: jest.fn(async (key: string) => { mockStorage.delete(key); }),
     multiSet: jest.fn(async (entries: [string, string][]) => {
       entries.forEach(([key, value]) => mockStorage.set(key, value));
     }),
@@ -20,6 +21,7 @@ import { acknowledgeLocalObservations, countPendingLocalObservations, markLocalH
   discardObsoletePendingActivityUploads,
   readLocalHealthBootstrapSnapshot } from '../src/services/healthSyncLocalStore';
 import { calculateCanonicalHealthIntelligence } from '../src/services/localHealthIntelligence';
+import { migrateLegacyHealthStorage } from '../src/services/healthSyncShardedStore';
 
 const observation = (value: number, deleted = false, recordId = 'record-1') => ({
   metricType: 'steps', value, unit: deleted ? 'deleted' : 'count',
@@ -48,7 +50,7 @@ describe('durable local health sync store', () => {
     expect(await readLocalSyncCursors('connection-1')).toEqual({ steps: 'anchor-2' });
   });
 
-  it('discards only obsolete pending Activity uploads and preserves acknowledged history',async()=>{
+  it('discards only obsolete pending Activity uploads while retaining complete local history',async()=>{
     const scope='account:user-1:apple-health';
     await persistLocalSyncBatch(scope,[observation(100,false,'uploaded')],{steps:'anchor-1'});
     const uploaded=await readPendingLocalObservations(scope);
@@ -56,7 +58,15 @@ describe('durable local health sync store', () => {
     await persistLocalSyncBatch(scope,[observation(200,false,'pending')],{steps:'anchor-2'});
     expect(await discardObsoletePendingActivityUploads(scope)).toBe(1);
     expect(await readPendingLocalObservations(scope)).toEqual([]);
-    expect((await readLocalHealthObservations(scope)).map(item=>item.sourceRecordId)).toEqual(['uploaded']);
+    // The compact projection retains the newest measurement, while the V3
+    // history shards retain both records for recovery and recalculation.
+    expect((await readLocalHealthObservations(scope)).map(item=>item.sourceRecordId)).toEqual(['pending']);
+    const retainedIds = [...mockStorage.entries()]
+      .filter(([key]) => key.includes('health-history-v3:') && !key.includes(':manifest:'))
+      .flatMap(([, value]) => Object.values(JSON.parse(value) as Record<string, { sourceRecordId?: string }>))
+      .map((item) => item.sourceRecordId)
+      .sort();
+    expect(retainedIds).toEqual(['pending', 'uploaded']);
   });
 
   it('requeues changed records and durably retains tombstones', async () => {
@@ -85,7 +95,7 @@ describe('durable local health sync store', () => {
     expect(await readLocalHealthObservations('account:user-2:apple-health')).toEqual([]);
   });
 
-  it('performs the approved cleanup once and deletes only old pending records', async () => {
+  it('performs the approved cleanup once without deleting retained health history', async () => {
     const scope = 'account:user-cleanup:apple-health';
     const oldPending = observation(100, false, 'old-pending');
     const oldUploaded = observation(200, false, 'old-uploaded');
@@ -97,9 +107,16 @@ describe('durable local health sync store', () => {
         newPending: { observation: newPending, uploaded: false, updatedAtISO: '2026-11-13T10:35:01.000Z' }
       }
     }));
+    await migrateLegacyHealthStorage(scope, 0);
     expect(await performApprovedStaleHealthQueueCleanup(scope)).toBe(1);
     expect((await readLocalHealthObservations(scope)).map((item) => item.sourceRecordId).sort())
-      .toEqual(['new-pending', 'old-uploaded']);
+      .toEqual(['new-pending']);
+    const retainedIds = [...mockStorage.entries()]
+      .filter(([key]) => key.includes('health-history-v3:') && !key.includes(':manifest:'))
+      .flatMap(([, value]) => Object.values(JSON.parse(value) as Record<string, { sourceRecordId?: string }>))
+      .map((item) => item.sourceRecordId)
+      .sort();
+    expect(retainedIds).toEqual(['new-pending', 'old-pending', 'old-uploaded']);
     expect(await performApprovedStaleHealthQueueCleanup(scope)).toBe(0);
   });
 
@@ -131,6 +148,82 @@ describe('durable local health sync store', () => {
     expect(snapshot.lifecycle.lastHealthReadAtISO).toBe('2026-09-20T00:00:00.000Z');
     expect(storage.getItem.mock.calls.map((call: [string]) => call[0]))
       .not.toContain(`@fiteatsy/health-sync-local-v1:${scope}`);
+  });
+
+  it('migrates a 100,000-observation V2 archive in bounded JSON units without mutating the archive', async () => {
+    const scope = 'account:large-history:apple-health';
+    const records = Object.fromEntries(Array.from({ length: 100_000 }, (_, index) => {
+      const recordId = `record-${index}`;
+      return [recordId, {
+        observation: {
+          ...observation(index + 1, false, recordId),
+          measuredAtISO: `2026-09-${String((index % 28) + 1).padStart(2, '0')}T00:00:00.000Z`
+        },
+        uploaded: index % 3 === 0,
+        updatedAtISO: '2026-10-01T00:00:00.000Z'
+      }];
+    }));
+    const archive = JSON.stringify({ records, presentationRecords: {} });
+    mockStorage.set(`@fiteatsy/health-sync-local-v2:${scope}`, archive);
+    const originalParse = JSON.parse;
+    const parsedLengths: number[] = [];
+    JSON.parse = ((value: string) => {
+      parsedLengths.push(value.length);
+      return originalParse(value);
+    }) as typeof JSON.parse;
+    try {
+      const manifest = await migrateLegacyHealthStorage(scope, 0);
+      expect(manifest.state).toBe('COMMITTED');
+      expect(manifest.records.valid).toBe(100_000);
+      expect(await countPendingLocalObservations(scope)).toBe(66_666);
+    } finally {
+      JSON.parse = originalParse;
+    }
+    expect(mockStorage.get(`@fiteatsy/health-sync-local-v2:${scope}`)).toBe(archive);
+    expect(parsedLengths.reduce((largest, length) => Math.max(largest, length), 0)).toBeLessThan(512 * 1024);
+  }, 120_000);
+
+  it('resumes an interrupted migration without losing source-pending records', async () => {
+    const scope = 'account:interrupted-history:apple-health';
+    const records = Object.fromEntries(Array.from({ length: 1_200 }, (_, index) => {
+      const recordId = `resume-${index}`;
+      return [recordId, {
+        observation: observation(index + 1, false, recordId),
+        uploaded: false,
+        updatedAtISO: '2026-10-01T00:00:00.000Z'
+      }];
+    }));
+    const archive = JSON.stringify({ records });
+    mockStorage.set(`@fiteatsy/health-sync-local-v2:${scope}`, archive);
+    const storage = require('@react-native-async-storage/async-storage').default;
+    const originalSetItem = storage.setItem.getMockImplementation();
+    let interrupted = false;
+    storage.setItem.mockImplementation(async (key: string, value: string) => {
+      if (!interrupted && key.includes('health-history-v3:') && !key.includes(':manifest:')) {
+        interrupted = true;
+        throw new Error('simulated_interruption');
+      }
+      mockStorage.set(key, value);
+    });
+    try {
+      await expect(migrateLegacyHealthStorage(scope, 0)).rejects.toThrow('simulated_interruption');
+    } finally {
+      storage.setItem.mockImplementation(originalSetItem);
+    }
+    const manifest = await migrateLegacyHealthStorage(scope, 0);
+    expect(manifest.state).toBe('COMMITTED');
+    expect(manifest.records.valid).toBe(1_200);
+    expect(await countPendingLocalObservations(scope)).toBe(1_200);
+    expect(mockStorage.get(`@fiteatsy/health-sync-local-v2:${scope}`)).toBe(archive);
+  });
+
+  it('keeps V3 inactive and retains the archive when a legacy record cannot be validated', async () => {
+    const scope = 'account:invalid-history:apple-health';
+    const archive = JSON.stringify({ records: { invalid: { observation: { metricType: 'steps' } } } });
+    mockStorage.set(`@fiteatsy/health-sync-local-v2:${scope}`, archive);
+    await expect(migrateLegacyHealthStorage(scope, 0)).rejects.toThrow('health_storage_migration_integrity_mismatch');
+    expect(mockStorage.get(`@fiteatsy/health-sync-local-v2:${scope}`)).toBe(archive);
+    expect(mockStorage.get(`@fiteatsy/health-sync-v3:active:${scope}`)).toBeUndefined();
   });
 
   it('persists provider connection independently from onboarding metadata', async () => {

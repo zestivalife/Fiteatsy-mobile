@@ -1,4 +1,3 @@
-import React from 'react';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -26,6 +25,9 @@ import { HydrationScreen } from '../screens/wellness/HydrationScreen';
 import { FloatingTabBar } from '../components/FloatingTabBar';
 import { LeadershipScreen } from '../screens/home/LeadershipScreen';
 import { ConsultantBookingScreen } from '../screens/home/ConsultantBookingScreen';
+import { CareScreen } from '../screens/care/CareScreen';
+import { CareEvidenceDetailScreen } from '../screens/care/CareEvidenceDetailScreen';
+import { CareMessagesScreen } from '../screens/care/CareMessagesScreen';
 import { PaymentSuccessScreen } from '../screens/home/PaymentSuccessScreen';
 import { SubscriptionPlansScreen } from '../screens/home/SubscriptionPlansScreen';
 import { SubscriptionPlanDetailsScreen } from '../screens/home/SubscriptionPlanDetailsScreen';
@@ -68,7 +70,6 @@ import { ConsultantConnectionDetailsScreen } from '../screens/consultants/Consul
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
-const CareTabScreen = ConsultantBookingScreen as React.ComponentType<any>;
 
 const MainTabs = () => {
   return (
@@ -87,7 +88,7 @@ const MainTabs = () => {
       <Tab.Screen name="Journey" component={HomeScreen} />
       <Tab.Screen name="Tracker" component={TrackerScreen} />
       <Tab.Screen name="Nutrition" component={NutritionHubScreen} />
-      <Tab.Screen name="Care" component={CareTabScreen} />
+      <Tab.Screen name="Care" component={CareScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
@@ -139,6 +140,8 @@ export const AppNavigation = () => {
         <Stack.Screen name="HydrationSession" component={HydrationScreen} />
         <Stack.Screen name="Leadership" component={LeadershipScreen} />
         <Stack.Screen name="ConsultantBooking" component={ConsultantBookingScreen} />
+        <Stack.Screen name="CareEvidenceDetail" component={CareEvidenceDetailScreen} />
+        <Stack.Screen name="CareMessages" component={CareMessagesScreen} />
         <Stack.Screen name="SubscriptionPlans" component={SubscriptionPlansScreen} />
         <Stack.Screen name="SubscriptionPlanDetails" component={SubscriptionPlanDetailsScreen} />
         <Stack.Screen name="SubscriptionCompare" component={SubscriptionCompareScreen} />

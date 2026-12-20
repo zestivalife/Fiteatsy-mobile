@@ -38,7 +38,7 @@ export const nutritionLoadCopy = (state: Exclude<NutritionLoadState, 'LOADING' |
     case 'NETWORK_ERROR':
       return {
         title: "Nutrition couldn't be loaded",
-        message: 'Unable to reach Fiteatsy. Check your connection and try again.',
+        message: 'Unable to reach Zestiva. Check your connection and try again.',
         retryable: true,
       };
     case 'AUTH_ERROR':
@@ -56,7 +56,7 @@ export const nutritionLoadCopy = (state: Exclude<NutritionLoadState, 'LOADING' |
     case 'SERVER_ERROR':
       return {
         title: "Nutrition couldn't be loaded",
-        message: 'Fiteatsy is temporarily unavailable. Please try again.',
+        message: 'Zestiva is temporarily unavailable. Please try again.',
         retryable: true,
       };
   }

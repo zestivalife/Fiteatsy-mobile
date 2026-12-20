@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { useAppContext } from '../state/AppContext';
 import type { HealthObservationDraft } from '../types';
 import { HEALTH_METRIC_REGISTRY, type HealthMetricDefinition } from './healthMetricRegistry';
@@ -239,6 +239,23 @@ export const shouldPreserveAccountScopedSnapshot = (currentScope: string | null,
 export const countAvailableHealthMetrics = (metrics: CanonicalHealthMetricState[]) =>
   metrics.filter((metric) => metric.queryState === 'DATA_AVAILABLE').length;
 
+export const canPublishHealthSyncResult = ({
+  requestScope,
+  currentScope,
+  requestGeneration,
+  currentGeneration
+}: {
+  requestScope: string | null;
+  currentScope: string | null;
+  requestGeneration: number;
+  currentGeneration: number;
+}) => requestScope != null
+  && requestScope === currentScope
+  && requestGeneration === currentGeneration;
+
+export const hasIncompleteAuthoritativeRecalculation = (error: unknown) =>
+  error instanceof HealthSyncPostUploadRefreshError && !error.recalculationCompleted;
+
 const useCreateCanonicalHealthSyncCoordinator = () => {
   const { authSession, bootstrapped, wellness, onboarding, setWellness, setSelectedDeviceId } = useAppContext();
   const adapter = useMemo(() => getHealthPlatformAdapter(), []);
@@ -250,8 +267,11 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const awaitingPermissionReturn = useRef(false);
   const foregroundRefreshAt = useRef(0);
   const remoteRefreshGeneration = useRef(0);
+  const starOrbRefreshGeneration = useRef(0);
   const hydratedSnapshotScope = useRef<string | null>(null);
   const syncGeneration = useRef(0);
+  const currentSyncScope = useRef<string | null>(null);
+  const syncLocalMetricsRef = useRef<((options?: { forceSourceBackfill?: boolean; liveOnly?: boolean }) => Promise<void>) | null>(null);
   const automaticallySyncedScope = useRef<string|null>(null);
   const forceBackfill = useRef(false);
   const connectionIdOverride = useRef<string | null>(null);
@@ -274,6 +294,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const localScope = useMemo(() => authSession
     ? `account:${authSession.accountId}:${adapter.appId}`
     : null, [adapter.appId, authSession]);
+  currentSyncScope.current = localScope;
 
   const mergeLocalObservations = useCallback((items: HealthObservationDraft[]) => {
     const deletedIds = new Set(items.filter((item) => item.deleted).map((item) => item.sourceRecordId).filter(Boolean));
@@ -292,8 +313,34 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     setPresentationObservations((current) => mergeHealthPresentationObservations(current, local));
   }, [status?.fiteatsyClientId]);
 
+  const applyStarOrbSnapshot = useCallback((nextCandidate: CandidateStarOrbValidation) => {
+    const incoming = candidateResponseToHomeSnapshot(nextCandidate);
+    setCandidateIntelligence((current) => reconcileCandidateHomeSnapshot(current, incoming));
+    setCanonicalIntelligence((current) => {
+      const merged = mergeCandidateIntoCanonicalSnapshot(current, incoming);
+      if (merged && localScope) void persistLocalCanonicalHealthSnapshot(localScope, merged);
+      return merged;
+    });
+  }, [localScope]);
+
+  const refreshStarOrbSnapshot = useCallback(async () => {
+    const generation = ++starOrbRefreshGeneration.current;
+    try {
+      const nextCandidate = await getProductionStarOrb();
+      if (!mounted.current || generation !== starOrbRefreshGeneration.current) return;
+      applyStarOrbSnapshot(nextCandidate);
+    } catch (reason) {
+      console.warn('[HomeHealthRefresh] request failed; preserving last valid endpoint state', {
+        endpoint: 'starOrb',
+        ...homeRefreshFailureDetails(reason),
+        starOrbSucceeded: false
+      });
+    }
+  }, [applyStarOrbSnapshot]);
+
   const refreshRemoteSnapshot = useCallback(async () => {
     const generation = ++remoteRefreshGeneration.current;
+    const starOrbGeneration = ++starOrbRefreshGeneration.current;
     const appliesToCurrentGeneration = () => mounted.current && generation === remoteRefreshGeneration.current;
     const locallyAvailable = await adapter.isAvailable().catch(() => false);
     const results = await refreshHomeHealthResponses({
@@ -324,14 +371,8 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         if (localScope) await persistLocalCanonicalHealthSnapshot(localScope, snapshot);
       },
       starOrb: (nextCandidate) => {
-        if (appliesToCurrentGeneration()) {
-          const incoming = candidateResponseToHomeSnapshot(nextCandidate);
-          setCandidateIntelligence((current) => reconcileCandidateHomeSnapshot(current, incoming));
-          setCanonicalIntelligence((current) => {
-            const merged = mergeCandidateIntoCanonicalSnapshot(current, incoming);
-            if (merged && localScope) void persistLocalCanonicalHealthSnapshot(localScope, merged);
-            return merged;
-          });
+        if (appliesToCurrentGeneration() && starOrbGeneration === starOrbRefreshGeneration.current) {
+          applyStarOrbSnapshot(nextCandidate);
         }
       }
     });
@@ -340,7 +381,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     if (statusFailed) setProviderState((current) => current === 'CONNECTED'
       ? current
       : locallyAvailable ? 'AVAILABLE' : 'UNAVAILABLE');
-  }, [adapter, localScope]);
+  }, [adapter, applyStarOrbSnapshot]);
 
   const syncLocalMetrics = useCallback(async (options: { forceSourceBackfill?: boolean; liveOnly?: boolean } = {}) => {
     if (!authSession || !localScope) return;
@@ -367,11 +408,17 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         observations: HealthObservationDraft[];
         aggregates: CanonicalDailyAggregate[];
       }) => {
-        if (!mounted.current||activeGeneration!==syncGeneration.current) return;
+        const nextLifecycle = await readLocalHealthLifecycle(localScope);
+        if (!mounted.current || !canPublishHealthSyncResult({
+          requestScope: localScope,
+          currentScope: currentSyncScope.current,
+          requestGeneration: activeGeneration,
+          currentGeneration: syncGeneration.current
+        })) return;
         mergeLocalObservations(localResult.observations);
         mergePresentationObservations(localResult.payload.presentationObservations ?? []);
         setAggregates(localResult.aggregates);
-        setLifecycle(await readLocalHealthLifecycle(localScope));
+        setLifecycle(nextLifecycle);
         const localDiagnostics = buildHealthSourceDiagnostics(adapter.platform, localResult.payload, { state: 'PENDING' });
         setDiagnostics(localDiagnostics);
         const nextQueries: Record<string, HealthMetricQueryState> = {};
@@ -395,18 +442,39 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         trigger: 'MANUAL',
         localScope
       } : undefined, { ...options, localScope, onLocalComplete: applyLocalCompletion });
-      if (!mounted.current||activeGeneration!==syncGeneration.current) return;
+      if (!mounted.current || !canPublishHealthSyncResult({
+        requestScope: localScope,
+        currentScope: currentSyncScope.current,
+        requestGeneration: activeGeneration,
+        currentGeneration: syncGeneration.current
+      })) return;
       mergeLocalObservations(result.observations);
       mergePresentationObservations(result.payload.presentationObservations ?? []);
       setSelectedDeviceId(adapter.appId);
       setWellness(result.wellness);
-      const remainingPending=await countPendingLocalObservations(localScope);
+      const [remainingPending, nextAggregates, nextLifecycle] = await Promise.all([
+        countPendingLocalObservations(localScope),
+        readLocalHealthAggregates(localScope),
+        readLocalHealthLifecycle(localScope)
+      ]);
+      if (!mounted.current || !canPublishHealthSyncResult({
+        requestScope: localScope,
+        currentScope: currentSyncScope.current,
+        requestGeneration: activeGeneration,
+        currentGeneration: syncGeneration.current
+      })) return;
       setPendingUploadCount(remainingPending);
-      setAggregates(await readLocalHealthAggregates(localScope));
-      setLifecycle(await readLocalHealthLifecycle(localScope));
+      setAggregates(nextAggregates);
+      setLifecycle(nextLifecycle);
       setDiagnostics(result.diagnostics);
       setProviderState('CONNECTED');
       await markLocalHealthProviderConnected(localScope);
+      if (!mounted.current || !canPublishHealthSyncResult({
+        requestScope: localScope,
+        currentScope: currentSyncScope.current,
+        requestGeneration: activeGeneration,
+        currentGeneration: syncGeneration.current
+      })) return;
       setUploadState(result.rejected > 0 ? 'ERROR' : remainingPending > 0 ? 'PENDING' : 'SYNCED');
       const nextQueries: Record<string, HealthMetricQueryState> = {};
       const nextErrors: Record<string, string | null> = {};
@@ -427,20 +495,38 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
       setMessage(count ? `${count} local records available` : `No visible ${sourceName} data found in the requested date ranges.`);
       void refreshRemoteSnapshot();
     } catch (error) {
-      if (!mounted.current||activeGeneration!==syncGeneration.current) return;
+      if (!mounted.current || !canPublishHealthSyncResult({
+        requestScope: localScope,
+        currentScope: currentSyncScope.current,
+        requestGeneration: activeGeneration,
+        currentGeneration: syncGeneration.current
+      })) return;
       if (error instanceof HealthSyncUploadPendingError || error instanceof HealthSyncPostUploadRefreshError) {
+        const recalculationIncomplete = hasIncompleteAuthoritativeRecalculation(error);
+        const [currentAggregates, pendingUploadCount, nextLifecycle] = await Promise.all([
+          readLocalHealthAggregates(localScope),
+          countPendingLocalObservations(localScope),
+          readLocalHealthLifecycle(localScope)
+        ]);
+        await markLocalHealthProviderConnected(localScope);
+        if (!mounted.current || !canPublishHealthSyncResult({
+          requestScope: localScope,
+          currentScope: currentSyncScope.current,
+          requestGeneration: activeGeneration,
+          currentGeneration: syncGeneration.current
+        })) return;
         mergeLocalObservations(error.observations);
         mergePresentationObservations(error.payload.presentationObservations ?? []);
         setSelectedDeviceId(adapter.appId);
-        const currentAggregates=await readLocalHealthAggregates(localScope);
         setWellness((current) => wellnessFromCanonicalAggregates(current,currentAggregates,{} as HealthScoreSummary));
-        setPendingUploadCount(await countPendingLocalObservations(localScope));
-        setAggregates(await readLocalHealthAggregates(localScope));
-        setLifecycle(await readLocalHealthLifecycle(localScope));
+        setPendingUploadCount(pendingUploadCount);
+        setAggregates(currentAggregates);
+        setLifecycle(nextLifecycle);
         setDiagnostics(error.diagnostics);
         setProviderState('CONNECTED');
-        await markLocalHealthProviderConnected(localScope);
-        setUploadState(error instanceof HealthSyncPostUploadRefreshError ? 'SYNCED' : 'PENDING');
+        setUploadState(recalculationIncomplete
+          ? 'ERROR'
+          : error instanceof HealthSyncPostUploadRefreshError ? 'SYNCED' : 'PENDING');
         const locallyAvailableTypes = new Set(error.observations
           .filter((item) => !item.deleted)
           .map((item) => item.metricType));
@@ -448,7 +534,9 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
           definition.metricKey,
           locallyAvailableTypes.has(definition.backendCanonicalType) ? 'DATA_AVAILABLE' : 'NO_VISIBLE_DATA'
         ])));
-        setMessage(error instanceof HealthSyncPostUploadRefreshError
+        setMessage(recalculationIncomplete
+          ? `${sourceName} data was uploaded, but score calculation did not complete. Local data remains available.`
+          : error instanceof HealthSyncPostUploadRefreshError
           ? `${sourceName} data was uploaded. Account status will refresh automatically.`
           : `${sourceName} data is available locally. Upload is pending.`);
         if (error instanceof HealthSyncPostUploadRefreshError) {
@@ -471,10 +559,11 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         refreshQueued.current = false;
         const nextOptions = queuedSyncOptions.current;
         queuedSyncOptions.current = {};
-        setTimeout(() => void syncLocalMetrics(nextOptions), 0);
+        setTimeout(() => void syncLocalMetricsRef.current?.(nextOptions), 0);
       }
     }
   }, [adapter, authSession, localScope, mergeLocalObservations, mergePresentationObservations, refreshRemoteSnapshot, setSelectedDeviceId, setWellness, sourceName, status, wellness]);
+  syncLocalMetricsRef.current = syncLocalMetrics;
 
   const requestAccess = useCallback(async () => {
     if (inFlight.current) return;
@@ -532,15 +621,24 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
 
   useEffect(() => {
     remoteRefreshGeneration.current += 1;
+    starOrbRefreshGeneration.current += 1;
+    syncGeneration.current += 1;
     const preserveSameAccount = shouldPreserveAccountScopedSnapshot(hydratedSnapshotScope.current, localScope);
     hydratedSnapshotScope.current = localScope;
     connectionIdOverride.current = null;
     if (!preserveSameAccount) {
       setObservations([]);
       setPresentationObservations([]);
+      setActivity([]);
       setQueryStates({});
       setErrors({});
       setPendingUploadCount(0);
+      setUploadState('IDLE');
+      setStatus(null);
+      setMessage(null);
+      setDiagnostics([]);
+      setLifecycle({ lastHealthReadAtISO: null, lastSavedAtISO: null, lastUploadedAtISO: null, lastFullySyncedAtISO: null });
+      setProviderState('AVAILABLE');
       setCanonicalIntelligence(null);
       setCandidateIntelligence(null);
       setAggregates([]);
@@ -654,6 +752,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     candidateIntelligence,
     localHydrated,
     pendingUploadCount,
+    refreshStarOrbSnapshot,
     syncLocalMetrics,
     requestAccess,
     markPermissionReviewStarted

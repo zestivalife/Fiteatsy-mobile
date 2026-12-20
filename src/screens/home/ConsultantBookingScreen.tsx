@@ -32,7 +32,7 @@ export const ConsultantBookingScreen = ({ navigation }: Props) => {
 
   const requestCopy = [
     `Hi ${consultant.fullName},`,
-    `I would like to book a Fiteatsy consultation slot for ${selectedWindow}.`,
+    `I would like to book a Zestiva consultation slot for ${selectedWindow}.`,
     `Goal: ${onboarding?.primaryGoal ?? onboarding?.wellnessGoal ?? 'General wellness'}.`,
     'Please confirm the next available appointment.'
   ].join('\n');
@@ -46,7 +46,7 @@ export const ConsultantBookingScreen = ({ navigation }: Props) => {
     }
 
     if (consultant.email) {
-      await Linking.openURL(`mailto:${consultant.email}?subject=${encodeURIComponent('Fiteatsy consultation booking request')}&body=${encodeURIComponent(requestCopy)}`);
+      await Linking.openURL(`mailto:${consultant.email}?subject=${encodeURIComponent('Zestiva consultation booking request')}&body=${encodeURIComponent(requestCopy)}`);
       setRequestState('sent');
       return;
     }
@@ -128,7 +128,7 @@ export const ConsultantBookingScreen = ({ navigation }: Props) => {
       >
         <View style={styles.planButtonCopy}>
           <Text style={[styles.planButtonTitle, { color: palette.textPrimary }]}>View recommended plans</Text>
-          <Text style={[styles.planButtonBody, { color: palette.textSecondary }]}>See the best Fiteatsy support option based on your profile and goals.</Text>
+          <Text style={[styles.planButtonBody, { color: palette.textSecondary }]}>See the best Zestiva support option based on your profile and goals.</Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color={palette.textPrimary} />
       </Pressable>
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     gap: 4
   },
   backText: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 15
   },
   hero: {
@@ -161,19 +161,19 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     color: '#5FC100',
-    fontFamily: 'Exo_500Medium',
+    fontFamily: 'Roboto_500Medium',
     fontSize: 12,
     lineHeight: 17,
     letterSpacing: 1.2,
     textTransform: 'uppercase'
   },
   title: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
   body: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 14,
     lineHeight: 20
   },
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   avatarText: {
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 24
   },
   consultantMeta: {
@@ -206,12 +206,12 @@ const styles = StyleSheet.create({
     gap: 4
   },
   consultantName: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 14,
     lineHeight: 20
   },
   consultantDetail: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 12,
     lineHeight: 17
   },
@@ -223,17 +223,17 @@ const styles = StyleSheet.create({
   },
   pendingTitle: {
     color: colors.warning,
-    fontFamily: 'Exo_700Bold',
+    fontFamily: 'Roboto_700Bold',
     fontSize: 14
   },
   pendingText: {
     color: '#F3E2B0',
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 13,
     lineHeight: 18
   },
   sectionTitle: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 16,
     lineHeight: 22
   },
@@ -249,19 +249,19 @@ const styles = StyleSheet.create({
     paddingVertical: 11
   },
   windowText: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 14,
     lineHeight: 18
   },
   successText: {
     color: colors.success,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 13,
     lineHeight: 18
   },
   errorText: {
     color: colors.danger,
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 13,
     lineHeight: 18
   },
@@ -278,12 +278,12 @@ const styles = StyleSheet.create({
     gap: 4
   },
   planButtonTitle: {
-    fontFamily: 'Exo_600SemiBold',
+    fontFamily: 'Roboto_600SemiBold',
     fontSize: 14,
     lineHeight: 20
   },
   planButtonBody: {
-    fontFamily: 'Exo_400Regular',
+    fontFamily: 'Roboto_400Regular',
     fontSize: 12,
     lineHeight: 17
   }

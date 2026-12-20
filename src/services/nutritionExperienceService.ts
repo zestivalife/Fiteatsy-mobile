@@ -1,6 +1,7 @@
 import { apiFetch, ApiClientError } from './apiClient';
 import { nutritionDate } from '../utils/nutritionDate';
 import { getActiveExternalNutritionExperience } from './externalNutritionExperience';
+import { Platform } from 'react-native';
 
 const TRANSIENT_NUTRITION_STATUSES = new Set([502, 503, 504]);
 
@@ -32,7 +33,9 @@ export type NutritionOption = {
   id?: string;
   slot: number;
   meal: string;
+  clientTitle?: string | null;
   portion: string;
+  humanServingSummary?: string | null;
   approxKcal: number | null;
   proteinGrams: number | null;
   carbsGrams?: number | null;
@@ -44,7 +47,9 @@ export type NutritionOption = {
     id?: string;
     name?: string;
     componentName?: string;
+    foodDisplayNameSnapshot?: string | null;
     serving?: string;
+    servingDisplayNameSnapshot?: string | null;
     householdLabel?: string | null;
     quantity?: number | null;
     quantityUnit?: string;
@@ -120,35 +125,46 @@ const isTechnicalMealName = (value: string, mealKey: string) => {
     || /^(EARLY_MORNING|BREAKFAST|MID_MORNING|LUNCH|EVENING_SNACK|DINNER|BEDTIME)$/.test(canonical);
 };
 
-const normalisePublishedOption = (option: NutritionOption, mealKey: string): NutritionOption => {
+const normalisePublishedOption = (option: NutritionOption, mealKey: string, platform: typeof Platform.OS): NutritionOption => {
+  const isAndroid = platform === 'android';
   const components = option.components?.map(component => {
     const quantityServing = component.quantity != null && component.quantityUnit
       ? `${component.quantity} ${component.quantityUnit}`
       : undefined;
     return {
       ...component,
-      name: component.name?.trim() || component.componentName?.trim() || undefined,
-      serving: component.serving?.trim() || component.householdLabel?.trim() || quantityServing,
+      name: component.name?.trim()
+        || (isAndroid ? component.foodDisplayNameSnapshot?.trim() : '')
+        || component.componentName?.trim()
+        || undefined,
+      serving: component.serving?.trim()
+        || (isAndroid ? component.servingDisplayNameSnapshot?.trim() : '')
+        || component.householdLabel?.trim()
+        || quantityServing,
       grams: component.grams ?? component.canonicalGrams ?? null,
     };
   });
   const componentTitle = components?.map(component => component.name).filter(Boolean).join(' + ') ?? '';
   const componentServing = components?.map(component => component.serving).filter(Boolean).join(' · ') ?? '';
+  const prescribedTitle = isAndroid && option.clientTitle?.trim() ? option.clientTitle : '';
+  const prescribedServing = isAndroid && option.humanServingSummary?.trim() ? option.humanServingSummary : '';
   return {
     ...option,
-    meal: isTechnicalMealName(option.meal, mealKey) ? (componentTitle || 'Food name unavailable') : option.meal,
+    meal: isTechnicalMealName(option.meal, mealKey)
+      ? (prescribedTitle || componentTitle || 'Food name unavailable')
+      : option.meal,
     portion: !option.portion?.trim() || option.portion === 'Not reported'
-      ? (componentServing || 'Not reported')
+      ? (prescribedServing || componentServing || 'Not reported')
       : option.portion,
     components,
   };
 };
 
-export const normalisePublishedNutritionExperience = (response: NutritionExperience): NutritionExperience => ({
+export const normalisePublishedNutritionExperience = (response: NutritionExperience, platform: typeof Platform.OS = Platform.OS): NutritionExperience => ({
   ...response,
   meals: response.meals.map(meal => ({
     ...meal,
-    options: meal.options.map(option => normalisePublishedOption(option, meal.key)),
+    options: meal.options.map(option => normalisePublishedOption(option, meal.key, platform)),
   })),
 });
 
@@ -204,13 +220,17 @@ export const logNutritionEvent = (payload: {
   apiFetch<NutritionExperience>('/v1/platform/nutrition-experience/event', {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
+  }).then((response) => Platform.OS === 'android'
+    ? normalisePublishedNutritionExperience(response, 'android')
+    : response);
 
 export const logWater = (payload: { planId: string; versionId: string; waterMl: number }) =>
   apiFetch<NutritionExperience>('/v1/platform/nutrition-experience/water', {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
+  }).then((response) => Platform.OS === 'android'
+    ? normalisePublishedNutritionExperience(response, 'android')
+    : response);
 
 export type NutritionRecommendationMode = 'approved' | 'outside_plan' | 'general';
 

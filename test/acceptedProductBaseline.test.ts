@@ -26,31 +26,34 @@ describe('FITEATSY accepted product baseline regression contracts', () => {
     const medicationUtils = read('src/services/medicationUtils.ts');
 
     expect(navigation).toContain('component={MedicationCalendarScreen}');
-    ['Medication Tracker', "Today's Progress", 'Take now', 'Snooze', 'Skip', "TODAY'S SCHEDULE", 'My Medications', 'History', '7 Days', '30 Days', 'DOSE LOG'].forEach((label) => expect(medication).toContain(label));
+    ['Medication Tracker', "Today's Progress", 'Take now', 'Snooze', 'Skip', "TODAY'S SCHEDULE", 'Medications', 'History', '7 Days', '30 Days', 'DOSE LOG'].forEach((label) => expect(medication).toContain(label));
     expect(medication).toContain('PageHeader');
     expect(medication).toContain('SegmentedTabs');
     expect(medicationUtils).toContain("MEDICATION_TIME_ZONE = 'Asia/Kolkata'");
     expect(navigation).not.toContain('LegacyMedication');
   });
 
-  it('FITEATSY_FOUNDATION_UI_CONTRACT keeps Exo and five canonical tabs', () => {
+  it('FITEATSY_FOUNDATION_UI_CONTRACT keeps Roboto globally, protected Exo Star Orb typography, and five canonical tabs', () => {
     const app = read('App.tsx');
     const navigation = read('src/navigation/AppNavigation.tsx');
     const tokens = read('src/design/tokens.ts');
+    const home = read('src/screens/home/HomeScreen.tsx');
 
-    expect(app).toContain('Exo_400Regular');
-    expect(tokens).toContain("fontFamily: 'Exo_");
+    expect(app).toContain('robotoFontAssets');
+    expect(tokens).toContain("fontFamily: 'Roboto_");
+    expect(home).toContain("regular: 'Exo_400Regular'");
     ['Journey', 'Tracker', 'Nutrition', 'Care', 'Profile'].forEach((tab) => expect(navigation).toContain(`<Tab.Screen name="${tab}"`));
   });
 
-  it('FITEATSY_SPLASH_CONTRACT keeps a bounded decoder-free cold launch', () => {
+  it('FITEATSY_SPLASH_CONTRACT keeps a bounded, layered cinematic cold launch', () => {
     const splash = read('src/screens/auth/SplashScreen.tsx');
     const config = JSON.parse(read('app.json'));
 
-    expect(splash).toContain('fiteatsy-logo.svg');
-    expect(splash).not.toContain('expo-video');
-    expect(splash).not.toContain('.mp4');
-    expect(splash).toContain('SPLASH_MIN_DURATION_MS = 1_200');
+    expect(splash).toContain('ZestivaWordmark');
+    expect(splash).toContain("from 'expo-video'");
+    expect(splash).toContain('SPLASH_BACKGROUND_VIDEO');
+    expect(splash).toContain("backgroundColor: 'rgba(0, 0, 0, 0.7)'");
+    expect(splash).toContain('SPLASH_MIN_DURATION_MS = 3_500');
     expect(splash).toContain('SPLASH_MAX_DURATION_MS = 10_000');
     expect(config.expo.runtimeVersion).toBe('1.0.0-native-20260825-health-connect-d2');
   });

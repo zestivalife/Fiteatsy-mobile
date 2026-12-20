@@ -37,6 +37,7 @@ import { externalClientsRouter } from './modules/external-clients/external-clien
 import { externalClientInvitationsRouter, externalIntakeRouter } from './modules/external-clients/external-client-invitations.routes.js';
 import { externalConsultantsRouter } from './modules/external-consultants/external-consultants.routes.js';
 import { externalConsultantAccessRouter } from './modules/external-consultants/external-consultant-access.routes.js';
+import { careRouter } from './modules/care/care.routes.js';
 import { scheduleClientDirectorySync } from './modules/client-directory/client-directory-sync.service.js';
 
 type CreateAppOptions = {
@@ -78,6 +79,7 @@ const REGISTERED_ROUTE_GROUPS = [
   ,'/v1/external/clients'
   ,'/v1/external/intake'
   ,'/v1/external-consultants'
+  ,'/v1/care'
   ,'/v1/internal/external-consultant-access'
 ];
 
@@ -205,6 +207,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
   app.use('/v1/profile', profilePhotoRouter);
   app.use('/v1/preferences', preferencesRouter);
   app.use('/v1/external-consultants', externalConsultantsRouter);
+  app.use('/v1/care', careRouter);
   app.use('/v1/internal/external-consultant-access', externalConsultantAccessRouter);
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     const message = error instanceof Error ? error.message : 'Internal server error';

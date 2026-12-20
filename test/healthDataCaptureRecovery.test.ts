@@ -29,14 +29,16 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(manager).toContain('checkpointAfter: rejected === 0 ? anchors : undefined');
   });
 
-  test('telemetry and post-upload refresh cannot block or misclassify authoritative ingestion', () => {
+  test('telemetry and post-upload refresh distinguish a failed recalculation from a completed calculation refresh', () => {
     const manager = read('src/services/healthSyncManager.ts');
     const coordinator = read('src/services/canonicalHealthSyncCoordinator.ts');
     expect(manager).toContain('beginWearableSyncRun(governed.connectionId, governed.provider, governed.trigger).catch(() => null)');
     expect(manager).toContain("'health_sync_checkpoint_commit_timeout').catch(() => undefined)");
     expect(manager).toContain('HealthSyncPostUploadRefreshError');
-    expect(manager).toContain('if (payload && uploadCompleted) throw new HealthSyncPostUploadRefreshError');
-    expect(coordinator).toContain("error instanceof HealthSyncPostUploadRefreshError ? 'SYNCED' : 'PENDING'");
+    expect(manager).toContain('recalculationCompleted = true;');
+    expect(manager).toContain('new HealthSyncPostUploadRefreshError(payload, observations, recalculationCompleted)');
+    expect(coordinator).toContain('hasIncompleteAuthoritativeRecalculation(error)');
+    expect(coordinator).toContain('!error.recalculationCompleted');
   });
 
   test('native read, upload, and checkpoint stages are all bounded', () => {
@@ -64,12 +66,16 @@ describe('end-to-end health data capture recovery contracts', () => {
 
   test('durable local queue stores records and tombstones before bounded upload acknowledgement', () => {
     const store = read('src/services/healthSyncLocalStore.ts');
+    const shardedStore = read('src/services/healthSyncShardedStore.ts');
     const manager = read('src/services/healthSyncManager.ts');
     expect(store).toContain('records: Record<string, StoredRecord>');
     expect(store).toContain('cursors: Record<string, string>');
-    expect(store).toContain('unchanged ? previous.uploaded : false');
-    expect(store).toContain('slice(0, limit)');
-    expect(store).toContain('uploaded: true');
+    expect(store).toContain('migrateLegacyHealthStorage');
+    expect(store).toContain('readShardedPending(scope, limit)');
+    expect(store).toContain('acknowledgeShardedPending(scope, recordKeys)');
+    expect(shardedStore).toContain('queueShardFor');
+    expect(shardedStore).toContain('persistHistoryRows');
+    expect(shardedStore).toContain('health_storage_migration_integrity_mismatch');
     expect(manager).toContain('HEALTH_SYNC_UPLOAD_BATCH_SIZE = 50');
     expect(manager).toContain('HEALTH_SYNC_MAX_UPLOAD_BATCHES_PER_RUN = 50');
     expect(manager).toContain('readPendingLocalObservations(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE)');
@@ -103,7 +109,7 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(coordinator).not.toContain('automaticInitialSyncStarted');
     expect(coordinator).toContain('refreshQueued.current = true');
     expect(coordinator).toContain('queuedSyncOptions.current');
-    expect(coordinator).toContain('void syncLocalMetrics(nextOptions)');
+    expect(coordinator).toContain('void syncLocalMetricsRef.current?.(nextOptions)');
     expect(coordinator).not.toContain('NetInfo.addEventListener');
     expect(screen).toContain('HEALTHKIT_DAILY_CUMULATIVE_STATISTIC');
     for (const color of ['#FF5E1A','#0A84FF','#5E5CE6','#FF375F','#32D74B','#BF5AF2','#64D2FF']) {

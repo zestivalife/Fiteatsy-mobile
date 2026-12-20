@@ -1,7 +1,9 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 const mockRequestAccess = jest.fn();
+const mockHealthConnectProviderAvailability = jest.fn();
 
 jest.mock('@expo/vector-icons/Ionicons', () => 'Icon');
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -13,9 +15,22 @@ jest.mock('../src/components/Screen', () => ({
 jest.mock('../src/components/AppBackButton', () => ({
   AppBackButton: () => require('react').createElement(require('react-native').Text, null, 'Back')
 }));
+jest.mock('../src/hooks/useHealthConnectProviderAvailability', () => ({
+  useHealthConnectProviderAvailability: () => mockHealthConnectProviderAvailability()
+}));
 jest.mock('../src/state/AppContext', () => ({ useAppContext: () => ({
   themeMode: 'dark', onboarding: null, setOnboarding: jest.fn(), setWearableSetupCompleted: jest.fn()
 }) }));
+
+beforeEach(() => {
+  mockHealthConnectProviderAvailability.mockReturnValue({
+    availability: 'NOT_APPLICABLE', permissionState: 'UNKNOWN', checkedAtISO: null, refresh: jest.fn()
+  });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 jest.mock('../src/services/canonicalHealthSyncCoordinator', () => ({ useCanonicalHealthSyncCoordinator: () => ({
   providerState: 'CONNECTED', providerLabel: 'Connected', sourceName: 'Apple Health', localHydrated: true,
   uploadState: 'SYNCED', availableMetricCount: 2, pendingUploadCount: 0, message: null,
@@ -46,8 +61,8 @@ test('the HealthData route mounts the accepted dedicated connected-health experi
   expect(screen.getByText('3,200 count')).toBeTruthy();
   expect(screen.getByText('2.5 km')).toBeTruthy();
   expect(screen.getAllByText('12:00 AM – Now')).toHaveLength(2);
-  expect(screen.getByText('Source: iPhone')).toBeTruthy();
-  expect(screen.getByText('Source: Apple Watch')).toBeTruthy();
+  expect(screen.queryByText('Source: iPhone')).toBeNull();
+  expect(screen.queryByText('Source: Apple Watch')).toBeNull();
   expect(screen.getAllByText('available locally')).toHaveLength(2);
   expect(screen.queryByText('synced')).toBeNull();
   expect(screen.getByText('Sync')).toBeTruthy();
@@ -58,4 +73,20 @@ test('the HealthData route mounts the accepted dedicated connected-health experi
 
   fireEvent.press(screen.getByLabelText('Sync with Apple Health'));
   expect(mockRequestAccess).toHaveBeenCalledTimes(1);
+});
+
+test('metric cards retain platform provenance internally without rendering raw source identifiers', () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  mockHealthConnectProviderAvailability.mockReturnValue({
+    availability: 'AVAILABLE', permissionState: 'GRANTED', checkedAtISO: null, refresh: jest.fn()
+  });
+  const { HealthDataScreen } = require('../src/screens/sync/HealthDataScreen');
+  const screen = render(React.createElement(HealthDataScreen, {
+    navigation: { goBack: jest.fn(), reset: jest.fn() }, route: { params: { entryContext: 'HOME' } }
+  }));
+
+  expect(screen.getByText('Steps')).toBeTruthy();
+  expect(screen.getByText('3,200 count')).toBeTruthy();
+  expect(screen.queryByText('Source: iPhone')).toBeNull();
+  expect(screen.queryByText('Source: Apple Watch')).toBeNull();
 });

@@ -14,7 +14,7 @@ describe('authentication entry links', () => {
 
   it('routes users who need an account from login to registration', () => {
     const signIn = read('src/screens/auth/SignInScreen.tsx');
-    expect(signIn).toContain('Register with Fiteatsy');
+    expect(signIn).toContain('Register with Zestiva');
     expect(signIn).toContain("navigation.navigate('SignUp')");
     expect(signIn).not.toContain('Login with OTP');
   });
