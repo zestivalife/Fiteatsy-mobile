@@ -44,6 +44,14 @@ type ExistingResult = {
 const dateOnly = (value: unknown) => new Date(String(value)).toISOString().slice(0, 10);
 const objectValue = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const stableJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>).sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+};
 
 const rowToRecord = (row: Record<string, unknown>): CalculatedHealthResultRecord => ({
   id: String(row.id),
@@ -88,8 +96,8 @@ const sameResultContent = (incoming: CalculatedHealthResultInput, existing: Exis
   && existing.methodology_version === incoming.methodologyVersion
   && existing.aggregate_version === incoming.aggregateVersion
   && existing.availability_status === incoming.availabilityStatus
-  && JSON.stringify(objectValue(existing.input_coverage)) === JSON.stringify(incoming.inputCoverage)
-  && JSON.stringify(objectValue(existing.provenance)) === JSON.stringify(incoming.provenance)
+  && stableJson(objectValue(existing.input_coverage)) === stableJson(incoming.inputCoverage)
+  && stableJson(objectValue(existing.provenance)) === stableJson(incoming.provenance)
   && (existing.source_provider ?? null) === (incoming.sourceProvider ?? null)
   && Number(existing.result_revision) === incoming.resultRevision
   && Date.parse(String(existing.calculated_at)) === Date.parse(incoming.calculatedAtISO);
