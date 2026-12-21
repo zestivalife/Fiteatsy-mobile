@@ -78,7 +78,7 @@ test('Care projects canonical recorded-day comparison evidence without substitut
 
   await ingestHealthObservations(owner, [
     {
-      metricType: 'steps', value: 7_200, unit: 'count', measuredAtISO: `${healthDay}T12:00:00.000Z`,
+      metricType: 'steps', value: 7_200, unit: 'count', measuredAtISO: `${healthDay}T00:00:00.000Z`,
       sourceProvider: 'care_test', sourceRecordId: 'current-steps', syncKey: 'current-steps'
     },
     {
