@@ -257,6 +257,21 @@ export const canPublishHealthSyncResult = ({
 export const hasIncompleteAuthoritativeRecalculation = (error: unknown) =>
   error instanceof HealthSyncPostUploadRefreshError && !error.recalculationCompleted;
 
+/**
+ * InteractionManager does not establish navigation readiness for native-driver
+ * splash animations. The foreground health-storage path must wait for the
+ * authenticated Main surface that owns the active account scope.
+ */
+export const canPrepareHealthStorageAfterDashboard = ({
+  dashboardReadyScope,
+  localScope,
+  appState
+}: {
+  dashboardReadyScope: string | null;
+  localScope: string | null;
+  appState: string | null;
+}) => localScope != null && dashboardReadyScope === localScope && appState === 'active';
+
 const useCreateCanonicalHealthSyncCoordinator = () => {
   const { authSession, bootstrapped, wellness, onboarding, setWellness, setSelectedDeviceId } = useAppContext();
   const adapter = useMemo(() => getHealthPlatformAdapter(), []);
@@ -275,6 +290,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const syncLocalMetricsRef = useRef<((options?: { forceSourceBackfill?: boolean; liveOnly?: boolean }) => Promise<void>) | null>(null);
   const automaticallySyncedScope = useRef<string|null>(null);
   const storageReadyScope = useRef<string | null>(null);
+  const dashboardReadyScope = useRef<string | null>(null);
   const storagePreparationByScope = useRef(new Map<string, Promise<void>>());
   const storagePreparationQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingStorageSyncOptions = useRef<{ pending: boolean; options: { forceSourceBackfill?: boolean; liveOnly?: boolean } }>({ pending: false, options: {} });
@@ -323,12 +339,8 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
   const applyStarOrbSnapshot = useCallback((nextCandidate: CandidateStarOrbValidation) => {
     const incoming = candidateResponseToHomeSnapshot(nextCandidate);
     setCandidateIntelligence((current) => reconcileCandidateHomeSnapshot(current, incoming));
-    setCanonicalIntelligence((current) => {
-      const merged = mergeCandidateIntoCanonicalSnapshot(current, incoming);
-      if (merged && localScope) void persistLocalCanonicalHealthSnapshot(localScope, merged);
-      return merged;
-    });
-  }, [localScope]);
+    setCanonicalIntelligence((current) => mergeCandidateIntoCanonicalSnapshot(current, incoming));
+  }, []);
 
   const refreshStarOrbSnapshot = useCallback(async () => {
     const generation = ++starOrbRefreshGeneration.current;
@@ -375,7 +387,6 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
         if (!appliesToCurrentGeneration()) return;
         const snapshot = serverSnapshot(nextIntelligence);
         setCanonicalIntelligence((current) => preferCanonicalHealthSnapshot(current, snapshot));
-        if (localScope) await persistLocalCanonicalHealthSnapshot(localScope, snapshot);
       },
       starOrb: (nextCandidate) => {
         if (appliesToCurrentGeneration() && starOrbGeneration === starOrbRefreshGeneration.current) {
@@ -412,7 +423,13 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     // not poison the queue: a later requested retry remains possible.
     const preparation = storagePreparationQueue.current
       .catch(() => undefined)
-      .then(() => prepareLocalHealthStorage(scope))
+      .then(async () => {
+        // These existing mutations share the one startup path so they cannot
+        // overlap snapshot persistence during the Splash-to-Main transition.
+        await migrateLegacyHealthInstallationId();
+        await prepareLocalHealthStorage(scope);
+        await performApprovedStaleHealthQueueCleanup(scope);
+      })
       .then(() => undefined);
     storagePreparationByScope.current.set(scope, preparation);
     storagePreparationQueue.current = preparation.catch(() => undefined);
@@ -659,9 +676,14 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     awaitingPermissionReturn.current = true;
   }, []);
 
+  const markHealthDashboardReady = useCallback(() => {
+    if (!authSession || !localScope || !mounted.current || dashboardReadyScope.current === localScope) return;
+    dashboardReadyScope.current = localScope;
+    setStorageReadinessAttempt((attempt) => attempt + 1);
+  }, [authSession, localScope]);
+
   useEffect(() => {
     mounted.current = true;
-    void migrateLegacyHealthInstallationId();
     return () => { mounted.current = false; };
   }, []);
 
@@ -674,6 +696,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     connectionIdOverride.current = null;
     if (!preserveSameAccount) {
       storageReadyScope.current = null;
+      dashboardReadyScope.current = null;
       pendingStorageSyncOptions.current = { pending: false, options: {} };
       setStorageReady(false);
       setObservations([]);
@@ -696,7 +719,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     if (!bootstrapped || !localScope) return;
     let active = true;
     Promise.all([
-      performApprovedStaleHealthQueueCleanup(localScope).then(() => readLocalHealthBootstrapSnapshot(localScope)),
+      readLocalHealthBootstrapSnapshot(localScope),
       readLocalHealthPresentationObservations(localScope)
     ]).then(([snapshot, presentations]) => {
         if (!active || !mounted.current) return;
@@ -729,17 +752,33 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     });
     setCanonicalIntelligence((current) => {
       if (current && hasCalculatedCanonicalScore(current) && !hasCalculatedCanonicalScore(calculated)) return current;
-      void persistLocalCanonicalHealthSnapshot(localScope, calculated);
       return calculated;
     });
   }, [aggregates, localHydrated, localScope, onboarding?.gender, onboarding?.sleepGoalHours]);
 
   useEffect(() => {
-    if (!localHydrated || !localScope || !authSession || storageReadyScope.current === localScope) return;
+    if (!storageReady || storageReadyScope.current !== localScope || !localScope || !canonicalIntelligence) return;
+    void persistLocalCanonicalHealthSnapshot(localScope, canonicalIntelligence).catch(() => {
+      // Retain the authoritative in-memory projection; the existing scoped
+      // store and subsequent refreshes preserve its retry path.
+    });
+  }, [canonicalIntelligence, localScope, storageReady]);
+
+  useEffect(() => {
+    if (
+      !localHydrated
+      || !localScope
+      || !authSession
+      || storageReadyScope.current === localScope
+      || !canPrepareHealthStorageAfterDashboard({
+        dashboardReadyScope: dashboardReadyScope.current,
+        localScope,
+        appState: AppState.currentState
+      })
+    ) return;
     let active = true;
-    // Wait until the existing navigation/animation interaction queue is idle.
-    // This is a readiness boundary, not a timer: startup can reach its current
-    // destination while the retained archive is prepared separately.
+    // Dashboard mount and foreground state establish readiness. The existing
+    // interaction queue now only avoids competing with Main's transition.
     const task = InteractionManager.runAfterInteractions(() => {
       void prepareStorageWhenIdle(localScope)
         .then(() => {
@@ -833,6 +872,7 @@ const useCreateCanonicalHealthSyncCoordinator = () => {
     candidateIntelligence,
     localHydrated,
     pendingUploadCount,
+    markHealthDashboardReady,
     refreshStarOrbSnapshot,
     syncLocalMetrics,
     requestAccess,

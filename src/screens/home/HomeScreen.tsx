@@ -178,6 +178,12 @@ export const HomeScreen = () => {
   } = useAppContext();
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>('healthIntelligence');
   const [mindCheckInVisible,setMindCheckInVisible]=useState(false);
+
+  useEffect(() => {
+    // Main's initial Journey tab is the authenticated dashboard readiness
+    // boundary for foreground health-storage preparation.
+    health.markHealthDashboardReady?.();
+  }, [health.markHealthDashboardReady]);
   const [dailyNutrition, setDailyNutrition] = useState<NutritionExperience | null>(null);
   const [recoveryTrend, setRecoveryTrend] = useState<RecoveryTrendDay[]>(() => buildSevenDayRecoveryTrend([]));
   const [pss10Context, setPss10Context] = useState<Pss10StressContext>(() =>
