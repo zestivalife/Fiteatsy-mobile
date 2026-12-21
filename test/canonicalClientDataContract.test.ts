@@ -75,10 +75,11 @@ test('FITEATSY_CANONICAL_CLIENT_DATA_CONTRACT: release surfaces retain canonical
   expect(navigation).toMatch(/FoodPreferences/);
   expect(navigation).toMatch(/OnboardingAssessment/);
   expect(splash).toContain('ZestivaWordmark');
-  // The approved Zestiva startup composition has one local, muted cinematic
-  // background. It must not fetch a remote runtime asset or replace the
-  // foreground wordmark/navigation contract.
+  // The approved Zestiva startup composition has one hosted, muted cinematic
+  // background. It must remain decorative and must not replace the foreground
+  // wordmark/navigation contract.
   expect(splash).toContain("from 'expo-video'");
-  expect(splash).toContain("require('../../assets/videos/zestiva-splash.mp4')");
+  expect(splash).toContain("const SPLASH_BACKGROUND_VIDEO = 'https://zestiva.life/Splash.mp4'");
+  expect(splash).not.toMatch(/assets\/videos/);
   expect(splash).toContain('ZestivaWordmark');
 });

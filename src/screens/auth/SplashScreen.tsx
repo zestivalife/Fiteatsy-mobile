@@ -23,7 +23,7 @@ export const SPLASH_MAX_DURATION_MS = 10_000;
 export const SPLASH_MIN_DURATION_MS = 3_500;
 const EXIT_FADE_DURATION = 320;
 const LOGO_ANIMATION_DURATION = 640;
-const SPLASH_BACKGROUND_VIDEO = require('../../assets/videos/zestiva-splash.mp4');
+const SPLASH_BACKGROUND_VIDEO = 'https://zestiva.life/Splash.mp4';
 
 export const SplashScreen = ({ navigation }: Props) => {
   const { isAuthenticated, bootstrapped, onboardingStatus, onboardingResumeStep, authSession, wearableSetupCompleted } = useAppContext();
@@ -160,7 +160,11 @@ export const SplashScreen = ({ navigation }: Props) => {
     }
 
     player.play();
-    return () => player.pause();
+
+    // useVideoPlayer releases its native SharedObject automatically on unmount.
+    // Calling pause from this effect's cleanup can therefore target an already
+    // released native player during the Splash-to-app transition.
+    return undefined;
   }, [motionPreferenceResolved, player, reducedMotion, videoFailed]);
 
   const wordmarkReady = baumansLoaded && motionPreferenceResolved;

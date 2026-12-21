@@ -65,19 +65,20 @@ const podfileLock = fs.readFileSync(
 );
 
 describe('cinematic app intro contract', () => {
-  it('layers the local splash video below an exact black overlay and the type-rendered wordmark', () => {
-    const videoPath = path.join(process.cwd(), 'src/assets/videos/zestiva-splash.mp4');
+  it('layers the hosted splash video below an exact black overlay and the type-rendered wordmark', () => {
+    const videoDirectory = path.join(process.cwd(), 'src/assets/videos');
 
     expect(source).toContain('ZestivaWordmark');
     expect(source).toContain("from 'expo-video'");
-    expect(source).toContain("require('../../assets/videos/zestiva-splash.mp4')");
+    expect(source).toContain("const SPLASH_BACKGROUND_VIDEO = 'https://zestiva.life/Splash.mp4'");
+    expect(source).not.toMatch(/assets\/videos/);
     expect(source).toContain('<VideoView');
     expect(source).toContain('contentFit="cover"');
     expect(source).toContain('surfaceType="textureView"');
     expect(source).toContain("backgroundColor: 'rgba(0, 0, 0, 0.7)'");
     expect(source.indexOf('<VideoView')).toBeLessThan(source.indexOf('styles.videoOverlay'));
     expect(source.indexOf('styles.videoOverlay')).toBeLessThan(source.indexOf('<ZestivaWordmark'));
-    expect(fs.statSync(videoPath).size).toBeLessThan(2 * 1024 * 1024);
+    expect(fs.readdirSync(videoDirectory).filter((filename) => filename.endsWith('.mp4'))).toHaveLength(0);
     expect(source).toContain("backgroundColor: '#000000'");
   });
 
@@ -93,7 +94,9 @@ describe('cinematic app intro contract', () => {
     expect(source).toContain('{wordmarkReady ? <ZestivaWordmark');
     expect(source).toContain("player.addListener('statusChange'");
     expect(source).toContain("if (status === 'error') setVideoFailed(true);");
-    expect(source).toContain('player.pause()');
+    expect(source).toContain('if (!motionPreferenceResolved || reducedMotion || videoFailed)');
+    expect(source).toContain('player.pause();');
+    expect(source).not.toContain('return () => player.pause()');
   });
 
   it('preserves every canonical post-startup route', () => {
