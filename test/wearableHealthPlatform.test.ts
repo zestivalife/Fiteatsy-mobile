@@ -26,13 +26,15 @@ describe('governed wearable health platform', () => {
     expect(repository).toContain('if (result.rowCount) deleted += result.rowCount');
   });
 
-  it('paginates Health Connect and chunks backend uploads', () => {
+  it('paginates Health Connect and uploads only calculated result batches', () => {
     const healthConnect = read('src/services/healthConnectService.ts');
     const manager = read('src/services/healthSyncManager.ts');
     expect(healthConnect).toContain('while (pageToken)');
     expect(healthConnect).toContain('pageSize: 500');
-    expect(manager).toContain('readPendingLocalObservations(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE)');
-    expect(manager).toContain("pending.map((item) => item.observation)");
+    expect(manager).toContain('readPendingLocalCalculatedHealthResults(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE)');
+    expect(manager).toContain("'/v1/health/calculated-results:batch'");
+    expect(manager).toContain('pending.map(({ resultKey: _resultKey, acknowledgedRevision: _acknowledgedRevision, ...result }) => result)');
+    expect(manager).not.toContain("pending.map((item) => item.observation)");
   });
 
   it('ships real read-only HealthKit capability and anchored reads', () => {

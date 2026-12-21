@@ -14,6 +14,7 @@ import {aggregateDaily} from '../intelligence/health-aggregation-v1.js';
 import {listDailyAggregates} from '../intelligence/health-aggregates.repository.js';
 import { recalculateAndPersistStarOrb } from '../intelligence/star-orb-candidate.service.js';
 import {listHealthObservationsForCalculation} from './health-observations.repository.js';
+import { getCalculatedHealthResultSummary, upsertCalculatedHealthResults, type CalculatedHealthResultInput } from './calculated-health-results.repository.js';
 import {
   acceptWearableConsent, commitWearableCheckpoint, completeWearableSyncRun,
   getActiveWearableConsent, listWearableConnections, listWearableCheckpoints, listWearableSyncRuns, startWearableSyncRun,
@@ -110,6 +111,49 @@ const batchSchema = z.object({
   observations: z.array(observationSchema).min(1).max(1000),
   recalculateIntelligence: z.boolean().optional().default(true)
 });
+
+const calculatedResultSchema = z.object({
+  metricType: z.string().trim().min(1).max(80),
+  healthDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  periodStartDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  periodEndDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  value: z.number().finite().nullable(),
+  unit: z.string().trim().min(1).max(40),
+  aggregationMethod: z.string().trim().min(1).max(100),
+  methodologyVersion: z.string().trim().min(1).max(120),
+  aggregateVersion: z.string().trim().min(1).max(120),
+  availabilityStatus: z.enum(['AVAILABLE', 'UNAVAILABLE']),
+  inputCoverage: z.object({
+    observationCount: z.number().int().nonnegative(),
+    complete: z.boolean(),
+    availableMetricTypes: z.array(z.string().trim().min(1).max(80)).max(40),
+    missingMetricTypes: z.array(z.string().trim().min(1).max(80)).max(40)
+  }).strip(),
+  provenance: z.object({
+    aggregateSource: z.enum(['HEALTHKIT_STATISTICS', 'CANONICAL_RAW_RECOMPUTATION']),
+    sourcePriority: z.number().int().min(0).max(1_000),
+    latestMeasuredAtISO: z.string().datetime().nullable()
+  }).strip(),
+  sourceProvider: z.enum(['apple_health', 'health_connect']).nullable(),
+  resultRevision: z.number().int().positive().max(2_147_483_647),
+  calculatedAtISO: z.string().datetime(),
+  idempotencyKey: z.string().trim().min(20).max(300)
+}).superRefine((result, context) => {
+  const allowedUnits = metricUnits[result.metricType];
+  if (!allowedUnits) context.addIssue({ code: z.ZodIssueCode.custom, path: ['metricType'], message: 'UNSUPPORTED_METRIC' });
+  else if (!allowedUnits.has(result.unit)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['unit'], message: 'INVALID_UNIT' });
+  if (result.availabilityStatus === 'AVAILABLE' && (result.value == null || result.value < 0)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'AVAILABLE_VALUE_REQUIRED' });
+  }
+  if (result.availabilityStatus === 'UNAVAILABLE' && result.value != null) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'UNAVAILABLE_VALUE_MUST_BE_NULL' });
+  }
+  if (result.periodStartDay > result.healthDay || result.periodEndDay < result.healthDay || result.periodStartDay > result.periodEndDay) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['periodStartDay'], message: 'INVALID_RESULT_PERIOD' });
+  }
+});
+
+const calculatedResultBatchSchema = z.object({ results: z.array(calculatedResultSchema).min(1).max(500), timezone: z.string().trim().min(1).max(100).optional() });
 
 export const healthRouter = Router();
 
@@ -309,6 +353,62 @@ healthRouter.post('/observations:batch', async (req, res) => {
   });
 });
 
+/**
+ * Updated mobile clients keep source observations on-device and upload only
+ * canonical daily calculated results. Legacy raw-observation ingestion above
+ * remains available for already released clients.
+ */
+healthRouter.post('/calculated-results:batch', async (req, res, next) => {
+  const parsed = calculatedResultBatchSchema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ error: 'INVALID_CALCULATED_RESULT_BATCH', details: parsed.error.flatten() });
+  const account = getAuthenticatedAccount(req);
+  const owner = currentOwner(account);
+  const providers = [...new Set(parsed.data.results.map((item) => item.sourceProvider).filter((item): item is 'apple_health' | 'health_connect' => item != null))];
+  for (const provider of providers) {
+    const governed = provider === 'apple_health' ? 'APPLE_HEALTH' : 'HEALTH_CONNECT';
+    if (!(await getActiveWearableConsent(owner, governed))) {
+      return res.status(403).json({ error: 'ACTIVE_WEARABLE_CONSENT_REQUIRED', provider: governed });
+    }
+  }
+
+  const healthDay = [...parsed.data.results].sort((left, right) => left.healthDay.localeCompare(right.healthDay)).at(-1)!.healthDay;
+  try {
+    const persisted = await upsertCalculatedHealthResults(owner, parsed.data.results as CalculatedHealthResultInput[]);
+    const scoreWindow = await calculateCanonicalHealthScoreWindow(owner, healthDay, 7);
+    const starOrb = await recalculateAndPersistStarOrb(owner, healthDay, {
+      tenantId: account.client.tenantId,
+      timezone: parsed.data.timezone ?? 'UTC'
+    });
+    const acknowledgements = [...persisted.accepted, ...persisted.updated]
+      .map((item) => ({ idempotencyKey: item.idempotencyKey, resultRevision: item.resultRevision }));
+    for (const item of persisted.duplicate) {
+      const original = parsed.data.results.find((result) => result.metricType === item.metricType
+        && result.healthDay === item.healthDay && result.resultRevision === item.resultRevision);
+      if (original) acknowledgements.push({ idempotencyKey: original.idempotencyKey, resultRevision: original.resultRevision });
+    }
+    return res.status(200).json({
+      accepted: persisted.accepted.length,
+      updated: persisted.updated.length,
+      duplicate: persisted.duplicate.length,
+      rejected: 0,
+      acknowledgements,
+      recalculated: true,
+      calculationVersion: 'HEALTH_INTELLIGENCE_V1',
+      historyDaysRecalculated: scoreWindow.length,
+      starOrbDaysPersisted: starOrb.days.length
+    });
+  } catch (originalError) {
+    try {
+      await enqueueHealthRecalculation(owner, healthDay, originalError instanceof Error ? originalError.message.slice(0, 100) : 'CALCULATED_RESULT_SYNC_FAILED');
+    } catch (queueError) {
+      console.error('CALCULATED_RESULT_RECALCULATION_ENQUEUE_FAILURE', {
+        errorCode: queueError instanceof Error ? queueError.name.slice(0, 80) : 'UNKNOWN'
+      });
+    }
+    return next(originalError);
+  }
+});
+
 const aggregateAssertionSchema=z.object({healthDay:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),metricType:z.string().min(1).max(80),
   value:z.number().finite(),unit:z.string().min(1).max(40),aggregateVersion:z.literal('HEALTH_AGGREGATION_V2'),
   lineageHash:z.string().min(1).max(100),aggregateSource:z.enum(['HEALTHKIT_STATISTICS','CANONICAL_RAW_RECOMPUTATION']),
@@ -333,7 +433,10 @@ healthRouter.post('/intelligence:recalculate', async (req,res,next)=>{
 healthRouter.get('/sync/status', async (req, res) => {
   const account = getAuthenticatedAccount(req);
   const owner = currentOwner(account);
-  const observations = await listHealthObservations(owner, { limit: 1000, offset: 0 });
+  const [observations, calculatedResultSummary] = await Promise.all([
+    listHealthObservations(owner, { limit: 1000, offset: 0 }),
+    getCalculatedHealthResultSummary(owner)
+  ]);
   const bySource = observations.reduce<Record<string, {
     recordsSynced: number;
     lastSyncISO: string | null;
@@ -354,6 +457,7 @@ healthRouter.get('/sync/status', async (req, res) => {
     acc[observation.sourceProvider] = current;
     return acc;
   }, {});
+  const calculatedBySource = Object.fromEntries(calculatedResultSummary.map((item) => [item.sourceProvider ?? 'calculated_result', item]));
 
   const connections = await listWearableConnections(owner);
   const authorities = Object.fromEntries(await Promise.all((['APPLE_HEALTH','HEALTH_CONNECT'] as WearableProvider[])
@@ -364,10 +468,19 @@ healthRouter.get('/sync/status', async (req, res) => {
     const sourceStatus = sources
       .map((source) => bySource[source])
       .find((candidate) => candidate != null);
+    const calculatedStatus = sources
+      .map((source) => calculatedBySource[source])
+      .find((candidate) => candidate != null) ?? null;
+    const effectiveSourceStatus = sourceStatus ?? (calculatedStatus ? {
+      recordsSynced: 0,
+      calculatedResultsSynced: calculatedStatus.resultCount,
+      lastSyncISO: calculatedStatus.lastCalculatedAtISO,
+      latestMeasurementISO: calculatedStatus.latestHealthDay ? `${calculatedStatus.latestHealthDay}T23:59:59.000Z` : null
+    } : null);
     if (!connection) {
-      if (authority.decision !== 'WITHDRAWN' && sourceStatus) {
+      if (authority.decision !== 'WITHDRAWN' && effectiveSourceStatus) {
         return { status:'CONNECTED', connectionAuthority:'OBSERVATION_INFERRED', consentStatus:authority.consentStatus,
-          currentOsPermissionVerified:false, freshness:freshness(sourceStatus.latestMeasurementISO), ...sourceStatus };
+          currentOsPermissionVerified:false, freshness:freshness(effectiveSourceStatus.latestMeasurementISO), ...effectiveSourceStatus };
       }
       return {
         status: authority.decision === 'WITHDRAWN' ? 'REVOKED' : 'NOT_CONNECTED',
@@ -390,8 +503,8 @@ healthRouter.get('/sync/status', async (req, res) => {
       lastSuccessISO: connection.last_successful_sync_at,
       backgroundSyncEnabled: connection.background_sync_enabled,
       lastErrorCode: connection.last_error_code,
-      freshness: freshness(sourceStatus?.latestMeasurementISO ?? null),
-      ...(sourceStatus ?? { lastSyncISO: null, latestMeasurementISO: null, recordsSynced: 0 })
+      freshness: freshness(effectiveSourceStatus?.latestMeasurementISO ?? null),
+      ...(effectiveSourceStatus ?? { lastSyncISO: null, latestMeasurementISO: null, recordsSynced: 0 })
     };
   };
 
@@ -402,14 +515,14 @@ healthRouter.get('/sync/status', async (req, res) => {
     fiteatsyClientId: account.client.fiteatsyClientId,
     overallStatus: [appleHealth.status, healthConnect.status].some((status) => status === 'CONNECTED' || status === 'PARTIAL')
       ? 'CONNECTED' : 'NOT_CONNECTED',
-    lastSyncISO: observations.reduce<string | null>((latest, observation) => (
-      latest == null || observation.createdAtISO > latest ? observation.createdAtISO : latest
-    ), null),
+    lastSyncISO: [...observations.map((observation) => observation.createdAtISO), ...calculatedResultSummary.map((item) => item.lastCalculatedAtISO).filter((item): item is string => item != null)]
+      .reduce<string | null>((latest, value) => latest == null || value > latest ? value : latest, null),
     latestMeasurementISO: observations[0]?.measuredAtISO ?? null,
     recordsSynced: observations.length,
     appleHealth,
     healthConnect,
-    sources: bySource
+    sources: bySource,
+    calculatedResults: calculatedResultSummary
   });
 });
 

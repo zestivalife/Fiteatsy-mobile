@@ -6,9 +6,9 @@ import { getHealthPlatformAdapter, type HealthAppId } from './healthPlatformAdap
 import { getHealthScoreSummary, HealthScoreSummary } from './healthIntelligenceService';
 import { beginWearableSyncRun, commitWearableCheckpoint, finishWearableSyncRun, type GovernedProvider } from './wearablePlatformService';
 import { buildHealthSourceDiagnostics, type HealthSourceMetricDiagnostic } from './healthSourceDiagnostics';
-import { acknowledgeLocalObservations, persistLocalHealthPresentationObservations, persistLocalSyncBatch, readLocalSyncCursors,
-  readPendingLocalObservations,recomputeLocalHealthAggregates,markLocalHealthUploaded,readLocalHealthQueueDiagnostics,
-  discardObsoletePendingActivityUploads } from './healthSyncLocalStore';
+import { acknowledgeLocalCalculatedHealthResults, persistLocalHealthPresentationObservations, persistLocalSyncBatch, readLocalSyncCursors,
+  readPendingLocalCalculatedHealthResults,recomputeLocalHealthAggregates,markLocalHealthUploaded,readLocalHealthQueueDiagnostics,
+  stageLocalCalculatedHealthResults } from './healthSyncLocalStore';
 import { migrateLegacyHealthStorage } from './healthSyncShardedStore';
 import { emitHealthSyncDiagnostic, newHealthSyncCorrelationId } from './healthSyncObservability';
 
@@ -108,9 +108,9 @@ export class HealthSyncPostUploadRefreshError extends Error {
 }
 
 export const HEALTH_SYNC_PIPELINE_TIMEOUT_MS = 90_000;
-// Keep rich observation payloads comfortably below Express' default 100 KB
-// JSON body limit. First-sync heart-rate samples carry source metadata and can
-// exceed that boundary when the previous 250-record chunk is used.
+// Calculated daily result payloads intentionally exclude raw observations,
+// source record ids and source lineages. Keep each retry bounded regardless
+// of a platform's historical raw-record volume.
 export const HEALTH_SYNC_UPLOAD_BATCH_SIZE = 50;
 // The native first-sync reader is itself bounded (250 anchored samples per
 // supported metric plus presentation aggregates). Allow that bounded payload
@@ -251,7 +251,6 @@ export const runHealthSync = async (
     // Coordinator-driven startup establishes this readiness after navigation is
     // available. Other callers retain the existing safe migration behaviour.
     if (!options.storageReady) await prepareLocalHealthStorage(localScope);
-    await discardObsoletePendingActivityUploads(localScope);
     const localCursors = await readLocalSyncCursors(localScope);
     const adapter = getHealthPlatformAdapter();
     if (adapter.appId !== appId) throw new Error('health_provider_not_available');
@@ -269,6 +268,7 @@ export const runHealthSync = async (
     await persistLocalHealthPresentationObservations(localScope, payload.presentationObservations ?? []);
     const readAtISO=new Date().toISOString();
     const canonicalAggregates=await recomputeLocalHealthAggregates(localScope,readAtISO,-new Date().getTimezoneOffset());
+    await stageLocalCalculatedHealthResults(localScope, canonicalAggregates, observations.filter((item) => item.deleted), -new Date().getTimezoneOffset(), readAtISO);
     // Native reads and durable local persistence are the user-facing sync
     // boundary. Backend upload/recalculation may continue afterward without
     // keeping the Health Sync dialog or the JS interaction plane blocked.
@@ -279,55 +279,31 @@ export const runHealthSync = async (
     run = governed ? await beginWearableSyncRun(governed.connectionId, governed.provider, governed.trigger).catch(() => null) : null;
 
     let accepted = 0, duplicate = 0, rejected = 0, updated = 0, deleted = 0;
-    const readUploadablePending = async () => {
-      while (true) {
-        const batch = await readPendingLocalObservations(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE);
-        const invalidFuture = batch.filter((item) => isFutureDatedHealthObservation(item.observation));
-        if (!invalidFuture.length) return batch;
-        // A future-dated HealthKit record cannot be accepted by the canonical
-        // server contract. Remove only those proven-invalid queue entries so a
-        // single legacy record cannot poison every retry behind it.
-        await acknowledgeLocalObservations(localScope, invalidFuture.map((item) => item.recordKey));
-        emitHealthSyncDiagnostic({ event:'QUEUE_INVALID_FUTURE_DISCARDED',correlationId,provider,
-          recordsRejected:invalidFuture.length });
-        const valid = batch.filter((item) => !isFutureDatedHealthObservation(item.observation));
-        if (valid.length) return valid;
-      }
-    };
-    let pending = await readUploadablePending();
+    let pending = await readPendingLocalCalculatedHealthResults(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE);
     emitHealthSyncDiagnostic({ event:'QUEUE_STATE',correlationId,provider,...await readLocalHealthQueueDiagnostics(localScope) });
     let uploadCycleCount = 0;
     while (pending.length && uploadCycleCount < HEALTH_SYNC_MAX_UPLOAD_CYCLES_PER_RUN && rejected === 0) {
       let uploadBatchCount = 0;
       while (pending.length && uploadBatchCount < HEALTH_SYNC_MAX_UPLOAD_BATCHES_PER_RUN) {
-        const ingest = await withHealthSyncPipelineTimeout(postJson<{ accepted: number; duplicate: number; rejected: number; updated: number; deleted: number }>(
-          '/v1/health/observations:batch', {
-            observations: pending.map((item) => item.observation),
-            recalculateIntelligence: false
+        const ingest = await withHealthSyncPipelineTimeout(postJson<{ accepted: number; duplicate: number; rejected: number; updated: number; acknowledgements: Array<{ idempotencyKey: string; resultRevision: number }> }>(
+          '/v1/health/calculated-results:batch', {
+            results: pending.map(({ resultKey: _resultKey, acknowledgedRevision: _acknowledgedRevision, ...result }) => result),
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
           }), 'health_sync_upload_timeout');
         accepted += ingest.accepted; duplicate += ingest.duplicate; rejected += ingest.rejected;
-        updated += ingest.updated ?? 0; deleted += ingest.deleted ?? 0;
+        updated += ingest.updated ?? 0;
         if (ingest.rejected > 0) break;
-        await acknowledgeLocalObservations(localScope, pending.map((item) => item.recordKey));
+        await acknowledgeLocalCalculatedHealthResults(localScope, ingest.acknowledgements);
         emitHealthSyncDiagnostic({ event:'UPLOAD_BATCH',correlationId,provider,recordsRead:pending.length,
-          recordsAccepted:ingest.accepted,recordsUpdated:ingest.updated??0,recordsDeleted:ingest.deleted??0,
+          recordsAccepted:ingest.accepted,recordsUpdated:ingest.updated??0,recordsDeleted:0,
           recordsRejected:ingest.rejected });
         uploadBatchCount += 1;
-        pending = await readUploadablePending();
+        pending = await readPendingLocalCalculatedHealthResults(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE);
       }
       uploadCycleCount += 1;
     }
     uploadCompleted = rejected === 0 && pending.length === 0;
     if(uploadCompleted){
-      await withHealthSyncPipelineTimeout(apiFetch('/v1/health/intelligence:recalculate',{
-        method:'POST',
-        body:JSON.stringify({
-          healthDay:new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString().slice(0,10),
-          timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',
-          aggregateAssertions:canonicalAggregates
-        }),
-        timeoutMs:60_000
-      }),'health_sync_recalculation_timeout');
       recalculationCompleted = true;
       await markLocalHealthUploaded(localScope,true);
     }
@@ -338,11 +314,11 @@ export const runHealthSync = async (
           backfillComplete:true }))), 'health_sync_checkpoint_commit_timeout').catch(() => undefined);
     }
     if (run) await finishWearableSyncRun(run.id, { status: rejected ? 'PARTIAL' : 'SUCCESS', recordsRead: observations.length,
-      recordsUploaded: observations.length, recordsInserted: accepted, recordsDuplicates: duplicate, recordsUpdated: updated, recordsDeleted: deleted,
+      recordsUploaded: accepted + duplicate + updated, recordsInserted: accepted, recordsDuplicates: duplicate, recordsUpdated: updated, recordsDeleted: deleted,
       checkpointAfter: rejected === 0 ? anchors : undefined }).catch(() => undefined);
 
     if (payload.dataQuality.syncCounts) {
-      payload.dataQuality.syncCounts.uploadRecordCount = observations.length;
+      payload.dataQuality.syncCounts.uploadRecordCount = accepted + duplicate + updated;
       payload.dataQuality.syncCounts.persistedRecordCount = accepted + duplicate + updated;
     }
 

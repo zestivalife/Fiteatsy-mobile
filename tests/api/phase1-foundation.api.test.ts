@@ -118,6 +118,50 @@ test('POST /v1/health/observations:batch persists client-owned observations and 
   assert.equal(listed.body.items[0].userId, undefined);
 });
 
+test('POST /v1/health/calculated-results:batch persists client-owned daily results without raw observations and orders corrections by revision', async () => {
+  const session = await createAuthenticatedSession(server.baseUrl);
+  await grantHealthConnectConsent(session.token);
+  const headers = authHeaders(session.token);
+  const base = {
+    metricType: 'steps', healthDay: '2026-12-14', periodStartDay: '2026-12-14', periodEndDay: '2026-12-14',
+    unit: 'count', aggregationMethod: 'DAILY_SUM', methodologyVersion: 'HEALTH_AGGREGATION_V2',
+    aggregateVersion: 'HEALTH_AGGREGATION_V2', availabilityStatus: 'AVAILABLE',
+    inputCoverage: { observationCount: 4, complete: true, availableMetricTypes: ['steps'], missingMetricTypes: [] },
+    provenance: { aggregateSource: 'CANONICAL_RAW_RECOMPUTATION', sourcePriority: 500, latestMeasuredAtISO: '2026-12-14T17:00:00.000Z' },
+    sourceProvider: 'health_connect', calculatedAtISO: '2026-12-14T18:00:00.000Z'
+  };
+  const first = await postJson(server.baseUrl, '/v1/health/calculated-results:batch', {
+    results: [{ ...base, value: 6700, resultRevision: 1, idempotencyKey: 'calculated-health-result:steps:2026-12-14:1' }]
+  }, { headers });
+  assert.equal(first.response.status, 200);
+  assert.equal(first.body.accepted, 1);
+  assert.equal(first.body.updated, 0);
+  assert.deepEqual(first.body.acknowledgements, [{ idempotencyKey: 'calculated-health-result:steps:2026-12-14:1', resultRevision: 1 }]);
+
+  const repeated = await postJson(server.baseUrl, '/v1/health/calculated-results:batch', {
+    results: [{ ...base, value: 6700, resultRevision: 1, idempotencyKey: 'calculated-health-result:steps:2026-12-14:1' }]
+  }, { headers });
+  assert.equal(repeated.response.status, 200);
+  assert.equal(repeated.body.duplicate, 1);
+
+  const corrected = await postJson(server.baseUrl, '/v1/health/calculated-results:batch', {
+    results: [{ ...base, value: 7200, resultRevision: 2, calculatedAtISO: '2026-12-14T18:05:00.000Z', idempotencyKey: 'calculated-health-result:steps:2026-12-14:2' }]
+  }, { headers });
+  assert.equal(corrected.response.status, 200);
+  assert.equal(corrected.body.updated, 1);
+
+  const client = await getClientByAccountUserId(session.current.body.accountId);
+  assert.ok(client);
+  const stored = await pool.query(`select value,result_revision,input_coverage,provenance from calculated_health_results
+    where client_id=$1 and metric_type='steps' and health_day='2026-12-14'`, [client.id]);
+  assert.equal(stored.rows.length, 1);
+  assert.equal(Number(stored.rows[0].value), 7200);
+  assert.equal(Number(stored.rows[0].result_revision), 2);
+  assert.equal(stored.rows[0].input_coverage.observationCount, 4);
+  assert.equal(stored.rows[0].provenance.aggregateSource, 'CANONICAL_RAW_RECOMPUTATION');
+  assert.equal(Number((await pool.query(`select count(*)::int as count from health_observations where client_id=$1`, [client.id])).rows[0].count), 0);
+});
+
 test('health ingestion preserves derived identities, rejects stale corrections and serializes concurrent retries', async () => {
   const session = await createAuthenticatedSession(server.baseUrl);
   await grantHealthConnectConsent(session.token);

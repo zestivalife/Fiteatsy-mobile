@@ -29,7 +29,7 @@ import {
 import { calculateCanonicalHealthScores as calculateHealthScores } from './canonical-health-calculation-engine.js';
 import { ingestHealthObservations } from '../health/health-observations.repository.js';
 import { getReport } from '../reports/reports.store.js';
-import { listHealthObservationsForCalculation } from '../health/health-observations.repository.js';
+import { listHealthCalculationInputs } from '../health/health-calculation-inputs.repository.js';
 import { buildHealthIntelligenceV1 } from './health-intelligence-projection.js';
 import { calculatePersistedCandidateStarOrb, calculatePersistedStarOrb, candidateValidationEnabled } from './star-orb-candidate.service.js';
 import { getMindComposite, upsertMindComposite } from './mind-composite.service.js';
@@ -61,7 +61,7 @@ intelligenceRouter.get('/v1', requireAuthenticatedAccount, async (req, res) => {
   const owner = currentOwner(getAuthenticatedAccount(req));
   const parsed = z.object({ healthDay:z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error:'HEALTH_DAY_REQUIRED', details:parsed.error.flatten() });
-  const observations = await listHealthObservationsForCalculation(owner);
+  const observations = await listHealthCalculationInputs(owner);
   return res.status(200).json(buildHealthIntelligenceV1(observations, parsed.data.healthDay));
 });
 

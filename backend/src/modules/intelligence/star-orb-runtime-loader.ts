@@ -1,5 +1,5 @@
 import { pool } from '../../db/pool.js';
-import { listHealthObservationsForCalculation } from '../health/health-observations.repository.js';
+import { listHealthCalculationInputs } from '../health/health-calculation-inputs.repository.js';
 import { getClientNutritionExperience } from '../nutrition/nutrition.service.js';
 import type {
   CandidateRuntimeRepositories,
@@ -77,7 +77,7 @@ export async function loadStarOrbRuntimeInputs(
     tenantId: String(clientResult.rows[0].tenant_id)
   };
   const [storedObservations, platformAggregatesResult, profileResult, checkinsResult, assessmentsResult,storedGoals,sessionResult] = await Promise.all([
-    listHealthObservationsForCalculation(owner,{fromISO:`${shiftDay(healthDay,-35)}T00:00:00.000Z`,throughISO:`${shiftDay(healthDay,1)}T00:00:00.000Z`}),
+    listHealthCalculationInputs(owner,{fromISO:`${shiftDay(healthDay,-35)}T00:00:00.000Z`,throughISO:`${shiftDay(healthDay,1)}T00:00:00.000Z`}),
     pool.query(
       `select health_day,metric_type,value,unit,lineage_hash,calculated_at
          from health_aggregate_assertions
@@ -113,8 +113,12 @@ export async function loadStarOrbRuntimeInputs(
   // HealthKit cumulative statistics are Apple's source-priority daily totals.
   // A stable identity makes a later same-day assertion replace the old value
   // in the scoring projection rather than being added to it.
+  const calculatedResultKeys = new Set(observations
+    .filter((row) => row.sourceProvider === 'calculated_result')
+    .map((row) => `${row.measuredAtISO.slice(0, 10)}|${row.metricType}`));
   for (const row of platformAggregatesResult.rows) {
     const day=databaseDateOnly(row.health_day);const metricType=String(row.metric_type);
+    if (calculatedResultKeys.has(`${day}|${metricType}`)) continue;
     observations.push({id:`platform-aggregate:${owner.clientId}:${day}:${metricType}`,metricType,value:Number(row.value),
       unit:String(row.unit),userId:owner.accountId,clientId:owner.clientId,qualityStatus:'accepted',
       createdAtISO:new Date(row.calculated_at).toISOString(),measuredAtISO:`${day}T23:59:59.000Z`,

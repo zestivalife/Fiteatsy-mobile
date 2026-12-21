@@ -1,5 +1,5 @@
 import { listBiomarkerHistory } from '../biomarkers/biomarkers.repository.js';
-import { listHealthObservationsForCalculation } from '../health/health-observations.repository.js';
+import { listHealthCalculationInputs } from '../health/health-calculation-inputs.repository.js';
 import { getHealthProfileByClientId } from '../platform/platform.store.js';
 import { ClientOwnershipContext } from '../platform/platform.types.js';
 import { HealthScoreInput, clearHealthScoresForOwner, createHealthScores } from './health-scores.repository.js';
@@ -10,7 +10,7 @@ import {normalizeMeasuredActivityComponent} from '@fiteatsy/health-intelligence'
 
 export const CALCULATION_VERSION = 'FIT-WELLNESS-200.v1';
 
-type ScoringObservation = Awaited<ReturnType<typeof listHealthObservationsForCalculation>>[number];
+type ScoringObservation = Awaited<ReturnType<typeof listHealthCalculationInputs>>[number];
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
 const ADDITIVE_DAILY_METRICS = new Set([
@@ -122,7 +122,7 @@ export const calculateHealthScores = async (owner: ClientOwnershipContext) => {
   const evaluatedAtMs = Date.now();
   const [biomarkers, observations, profile] = await Promise.all([
     listBiomarkerHistory(owner, { limit: 200, offset: 0 }),
-    listHealthObservationsForCalculation(owner),
+    listHealthCalculationInputs(owner),
     getHealthProfileByClientId(owner.clientId)
   ]);
 

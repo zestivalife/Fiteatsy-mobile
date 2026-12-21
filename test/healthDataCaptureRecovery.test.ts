@@ -54,17 +54,19 @@ describe('end-to-end health data capture recovery contracts', () => {
     const manager = read('src/services/healthSyncManager.ts');
     const localRead = manager.indexOf('adapter.queryAllSupportedMetrics(localCursors');
     const backendRun = manager.indexOf('beginWearableSyncRun', localRead);
-    const upload = manager.indexOf("'/v1/health/observations:batch'", localRead);
+    const upload = manager.indexOf("'/v1/health/calculated-results:batch'", localRead);
     expect(localRead).toBeGreaterThan(0);
     expect(backendRun).toBeGreaterThan(localRead);
     expect(upload).toBeGreaterThan(localRead);
     expect(manager).toContain('persistLocalSyncBatch(localScope, observations, anchors)');
-    expect(manager).toContain('readPendingLocalObservations(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE)');
-    expect(manager).toContain('acknowledgeLocalObservations');
+    expect(manager).toContain('stageLocalCalculatedHealthResults(localScope, canonicalAggregates');
+    expect(manager).toContain('readPendingLocalCalculatedHealthResults(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE)');
+    expect(manager).toContain('acknowledgeLocalCalculatedHealthResults');
+    expect(manager).not.toContain("'/v1/health/observations:batch'");
     expect(manager).not.toContain('getWearableCheckpoints');
   });
 
-  test('durable local queue stores records and tombstones before bounded upload acknowledgement', () => {
+  test('durable local stores retain raw records while the active upload queue contains only calculated results', () => {
     const store = read('src/services/healthSyncLocalStore.ts');
     const shardedStore = read('src/services/healthSyncShardedStore.ts');
     const manager = read('src/services/healthSyncManager.ts');
@@ -78,8 +80,12 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(shardedStore).toContain('health_storage_migration_integrity_mismatch');
     expect(manager).toContain('HEALTH_SYNC_UPLOAD_BATCH_SIZE = 50');
     expect(manager).toContain('HEALTH_SYNC_MAX_UPLOAD_BATCHES_PER_RUN = 50');
-    expect(manager).toContain('readPendingLocalObservations(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE)');
-    expect(manager).not.toContain('readPendingLocalObservations(localScope, 250)');
+    expect(store).toContain('stageLocalCalculatedHealthResults');
+    expect(store).toContain('readPendingLocalCalculatedHealthResults');
+    expect(store).toContain('acknowledgeLocalCalculatedHealthResults');
+    expect(store).toContain('Legacy raw');
+    expect(manager).toContain('readPendingLocalCalculatedHealthResults(localScope, HEALTH_SYNC_UPLOAD_BATCH_SIZE)');
+    expect(manager).not.toContain('observations: pending.map');
   });
 
   test('Apple cumulative totals use HealthKit statistics without losing anchored audit rows', () => {
@@ -128,7 +134,8 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(routes).toContain('recalculateIntelligence: z.boolean().optional().default(true)');
     expect(routes).toContain('scores = await calculateHealthScores(owner, healthDays.at(-1))');
     expect(routes).toContain("enqueueHealthRecalculation(");
-    expect(read('src/services/healthSyncManager.ts')).toContain('recalculateIntelligence: false');
+    expect(read('src/services/healthSyncManager.ts')).toContain("'/v1/health/calculated-results:batch'");
+    expect(read('src/services/healthSyncManager.ts')).not.toContain("'/v1/health/observations:batch'");
   });
 
   test('HealthKit pagination, poison-sample filtering, queue serialization, and fresh launch sync are wired', () => {

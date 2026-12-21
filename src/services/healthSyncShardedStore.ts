@@ -68,6 +68,7 @@ export type ShardedControlState = {
   canonicalScoreSnapshot: unknown | null;
   aggregates: CanonicalDailyAggregate[];
   aggregatesDirty: boolean;
+  calculatedResults?: Record<string, unknown>;
   lifecycle: HealthStorageLifecycle;
 };
 

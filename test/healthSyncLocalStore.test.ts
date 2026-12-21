@@ -12,14 +12,15 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   }
 }));
 
-import { acknowledgeLocalObservations, countPendingLocalObservations, markLocalHealthProviderConnected,
+import { acknowledgeLocalCalculatedHealthResults, acknowledgeLocalObservations, countPendingLegacyLocalObservations, countPendingLocalObservations, markLocalHealthProviderConnected,
   persistLocalHealthPresentationObservations, persistLocalSyncBatch, readLocalHealthObservations,
   readLocalHealthPresentationObservations, readLocalHealthProviderConnected,
   readLocalSyncCursors, readPendingLocalObservations, persistLocalCanonicalHealthSnapshot,
   readLocalCanonicalHealthSnapshot, recomputeLocalHealthAggregates, readLocalHealthAggregates,
   ensureLocalHealthAggregatesCurrent, performApprovedStaleHealthQueueCleanup,
   discardObsoletePendingActivityUploads,
-  readLocalHealthBootstrapSnapshot } from '../src/services/healthSyncLocalStore';
+  readLocalHealthBootstrapSnapshot, readPendingLocalCalculatedHealthResults,
+  stageLocalCalculatedHealthResults } from '../src/services/healthSyncLocalStore';
 import { calculateCanonicalHealthIntelligence } from '../src/services/localHealthIntelligence';
 import {
   HEALTH_STORAGE_NATIVE_WRITE_MAX_BYTES,
@@ -95,8 +96,25 @@ describe('durable local health sync store', () => {
     const scope = 'account:user-1:apple-health';
     await persistLocalSyncBatch(scope, [observation(100)], { steps: 'anchor-1' });
     expect(await readLocalHealthObservations(scope)).toEqual([observation(100)]);
-    expect(await countPendingLocalObservations(scope)).toBe(1);
+    expect(await countPendingLegacyLocalObservations(scope)).toBe(1);
+    expect(await countPendingLocalObservations(scope)).toBe(0);
     expect(await readLocalHealthObservations('account:user-2:apple-health')).toEqual([]);
+  });
+
+  it('durably queues only calculated daily results while retaining legacy raw observations locally', async () => {
+    const scope = 'account:user-1:apple-health';
+    await persistLocalSyncBatch(scope, [observation(100)], { steps: 'anchor-1' });
+    const aggregates = await recomputeLocalHealthAggregates(scope, '2026-09-13T01:00:00.000Z', 0, Date.parse('2026-09-13T01:00:00.000Z'));
+    await stageLocalCalculatedHealthResults(scope, aggregates, [], 0, '2026-09-13T01:00:00.000Z');
+    const [pending] = await readPendingLocalCalculatedHealthResults(scope);
+    expect(pending).toMatchObject({ metricType: 'steps', value: 100, availabilityStatus: 'AVAILABLE', resultRevision: 1 });
+    expect(JSON.stringify(pending)).not.toContain('sourceRecordId');
+    expect(JSON.stringify(pending)).not.toContain('apple_health:steps:source:record-1');
+    expect(await countPendingLocalObservations(scope)).toBe(1);
+    expect(await countPendingLegacyLocalObservations(scope)).toBe(1);
+    await acknowledgeLocalCalculatedHealthResults(scope, [{ idempotencyKey: pending.idempotencyKey, resultRevision: pending.resultRevision }]);
+    expect(await countPendingLocalObservations(scope)).toBe(0);
+    expect(await readPendingLocalObservations(scope)).toHaveLength(1);
   });
 
   it('performs the approved cleanup once without deleting retained health history', async () => {
@@ -130,7 +148,7 @@ describe('durable local health sync store', () => {
     const storage = require('@react-native-async-storage/async-storage').default;
     storage.getItem.mockClear();
     const snapshot = await readLocalHealthBootstrapSnapshot(scope);
-    expect(snapshot.pendingUploadCount).toBe(1);
+    expect(snapshot.pendingUploadCount).toBe(0);
     expect(storage.getItem).toHaveBeenCalledTimes(1);
     expect(storage.getItem.mock.calls[0][0]).toContain('health-sync-bootstrap');
   });
@@ -181,7 +199,7 @@ describe('durable local health sync store', () => {
       const manifest = await migrateLegacyHealthStorage(scope, 0);
       expect(manifest.state).toBe('COMMITTED');
       expect(manifest.records.valid).toBe(100_000);
-      expect(await countPendingLocalObservations(scope)).toBe(66_666);
+      expect(await countPendingLegacyLocalObservations(scope)).toBe(66_666);
     } finally {
       JSON.parse = originalParse;
     }
@@ -226,7 +244,7 @@ describe('durable local health sync store', () => {
     const manifest = await migrateLegacyHealthStorage(scope, 0);
     expect(manifest.state).toBe('COMMITTED');
     expect(manifest.records.valid).toBe(1_200);
-    expect(await countPendingLocalObservations(scope)).toBe(1_200);
+    expect(await countPendingLegacyLocalObservations(scope)).toBe(1_200);
     expect(mockStorage.get(`@fiteatsy/health-sync-local-v2:${scope}`)).toBe(archive);
   });
 

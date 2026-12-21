@@ -14,15 +14,15 @@ jest.mock('../src/services/wearablePlatformService', () => ({
   finishWearableSyncRun: jest.fn(),
 }));
 jest.mock('../src/services/healthSyncLocalStore', () => ({
-  acknowledgeLocalObservations: jest.fn(),
-  discardObsoletePendingActivityUploads: jest.fn(),
+  acknowledgeLocalCalculatedHealthResults: jest.fn(),
   markLocalHealthUploaded: jest.fn(),
   persistLocalHealthPresentationObservations: jest.fn(),
   persistLocalSyncBatch: jest.fn(),
   readLocalHealthQueueDiagnostics: jest.fn(),
   readLocalSyncCursors: jest.fn(),
-  readPendingLocalObservations: jest.fn(),
+  readPendingLocalCalculatedHealthResults: jest.fn(),
   recomputeLocalHealthAggregates: jest.fn(),
+  stageLocalCalculatedHealthResults: jest.fn(),
 }));
 jest.mock('../src/services/healthSyncShardedStore', () => ({
   migrateLegacyHealthStorage: jest.fn(),
@@ -32,21 +32,22 @@ jest.mock('../src/services/healthSyncObservability', () => ({
   newHealthSyncCorrelationId: jest.fn(() => 'android-health-sync-test'),
 }));
 
-import { apiFetch } from '../src/services/apiClient';
+import { apiFetch, postJson } from '../src/services/apiClient';
 import { getHealthPlatformAdapter } from '../src/services/healthPlatformAdapter';
 import { getHealthScoreSummary } from '../src/services/healthIntelligenceService';
 import { migrateLegacyHealthStorage } from '../src/services/healthSyncShardedStore';
 import {
-  discardObsoletePendingActivityUploads,
+  acknowledgeLocalCalculatedHealthResults,
   markLocalHealthUploaded,
   persistLocalHealthPresentationObservations,
   persistLocalSyncBatch,
   readLocalHealthQueueDiagnostics,
   readLocalSyncCursors,
-  readPendingLocalObservations,
+  readPendingLocalCalculatedHealthResults,
   recomputeLocalHealthAggregates,
+  stageLocalCalculatedHealthResults,
 } from '../src/services/healthSyncLocalStore';
-import { HealthSyncPostUploadRefreshError, runHealthSync } from '../src/services/healthSyncManager';
+import { HealthSyncPostUploadRefreshError, HealthSyncUploadPendingError, runHealthSync } from '../src/services/healthSyncManager';
 
 const payload = {
   provider: 'Health Connect',
@@ -70,12 +71,12 @@ const prepareRun = () => {
     appId: 'health-connect',
     queryAllSupportedMetrics: jest.fn().mockResolvedValue(payload),
   });
-  (discardObsoletePendingActivityUploads as jest.Mock).mockResolvedValue(undefined);
   (readLocalSyncCursors as jest.Mock).mockResolvedValue({});
   (persistLocalSyncBatch as jest.Mock).mockResolvedValue(undefined);
   (persistLocalHealthPresentationObservations as jest.Mock).mockResolvedValue(undefined);
   (recomputeLocalHealthAggregates as jest.Mock).mockResolvedValue([]);
-  (readPendingLocalObservations as jest.Mock).mockResolvedValue([]);
+  (stageLocalCalculatedHealthResults as jest.Mock).mockResolvedValue([]);
+  (readPendingLocalCalculatedHealthResults as jest.Mock).mockResolvedValue([]);
   (readLocalHealthQueueDiagnostics as jest.Mock).mockResolvedValue({});
   (markLocalHealthUploaded as jest.Mock).mockResolvedValue(undefined);
 };
@@ -86,19 +87,31 @@ describe('Android post-upload recalculation status', () => {
     prepareRun();
   });
 
-  it('keeps a completed upload distinct from a failed authoritative recalculation', async () => {
-    (apiFetch as jest.Mock).mockRejectedValueOnce(new Error('recalculation_failed'));
+  const calculatedResult = {
+    resultKey: '2026-12-14|steps|HEALTH_AGGREGATION_V2', metricType: 'steps', healthDay: '2026-12-14',
+    periodStartDay: '2026-12-14', periodEndDay: '2026-12-14', value: 4439, unit: 'count', aggregationMethod: 'DAILY_SUM',
+    methodologyVersion: 'HEALTH_AGGREGATION_V2', aggregateVersion: 'HEALTH_AGGREGATION_V2', availabilityStatus: 'AVAILABLE',
+    inputCoverage: { observationCount: 1, complete: true, availableMetricTypes: ['steps'], missingMetricTypes: [] },
+    provenance: { aggregateSource: 'CANONICAL_RAW_RECOMPUTATION', sourcePriority: 500, latestMeasuredAtISO: '2026-12-14T12:00:00.000Z' },
+    sourceProvider: 'health_connect', resultRevision: 1, acknowledgedRevision: 0,
+    calculatedAtISO: '2026-12-14T12:00:00.000Z', idempotencyKey: 'calculated:HEALTH_AGGREGATION_V2:steps:2026-12-14:1'
+  };
+
+  it('keeps locally captured data when calculated-result upload cannot complete', async () => {
+    (readPendingLocalCalculatedHealthResults as jest.Mock).mockResolvedValue([calculatedResult]);
+    (postJson as jest.Mock).mockRejectedValueOnce(new Error('calculated_result_upload_failed'));
 
     await expect(runHealthSync('health-connect', wellness, undefined, { localScope: 'account:android' }))
       .rejects.toEqual(expect.objectContaining({
-        constructor: HealthSyncPostUploadRefreshError,
-        recalculationCompleted: false,
+        constructor: HealthSyncUploadPendingError,
       }));
     expect(markLocalHealthUploaded).not.toHaveBeenCalled();
   });
 
-  it('identifies a refresh failure after an acknowledged recalculation separately', async () => {
-    (apiFetch as jest.Mock).mockResolvedValueOnce(undefined);
+  it('identifies a refresh failure after acknowledged calculated-result recalculation separately', async () => {
+    (readPendingLocalCalculatedHealthResults as jest.Mock).mockResolvedValueOnce([calculatedResult]).mockResolvedValue([]);
+    (postJson as jest.Mock).mockResolvedValueOnce({ accepted: 1, updated: 0, duplicate: 0, rejected: 0,
+      acknowledgements: [{ idempotencyKey: calculatedResult.idempotencyKey, resultRevision: 1 }] });
     (getHealthScoreSummary as jest.Mock).mockRejectedValueOnce(new Error('projection_refresh_failed'));
 
     await expect(runHealthSync('health-connect', wellness, undefined, { localScope: 'account:android' }))
@@ -107,17 +120,18 @@ describe('Android post-upload recalculation status', () => {
         recalculationCompleted: true,
       }));
     expect(markLocalHealthUploaded).toHaveBeenCalledWith('account:android', true);
+    expect(acknowledgeLocalCalculatedHealthResults).toHaveBeenCalledWith('account:android', [{ idempotencyKey: calculatedResult.idempotencyKey, resultRevision: 1 }]);
   });
 
   it('does not re-enter storage migration after the coordinator has established storage readiness', async () => {
-    (apiFetch as jest.Mock).mockRejectedValueOnce(new Error('recalculation_failed'));
+    (readPendingLocalCalculatedHealthResults as jest.Mock).mockResolvedValue([calculatedResult]);
+    (postJson as jest.Mock).mockRejectedValueOnce(new Error('calculated_result_upload_failed'));
 
     await expect(runHealthSync('health-connect', wellness, undefined, {
       localScope: 'account:android',
       storageReady: true
     })).rejects.toEqual(expect.objectContaining({
-      constructor: HealthSyncPostUploadRefreshError,
-      recalculationCompleted: false,
+      constructor: HealthSyncUploadPendingError,
     }));
 
     expect(migrateLegacyHealthStorage).not.toHaveBeenCalled();

@@ -1,5 +1,6 @@
 import { listBiomarkerHistory } from '../biomarkers/biomarkers.repository.js';
-import { listHealthObservationsForCalculation, type HealthObservationRecord } from '../health/health-observations.repository.js';
+import { type HealthObservationRecord } from '../health/health-observations.repository.js';
+import { listHealthCalculationInputs } from '../health/health-calculation-inputs.repository.js';
 import { listHealthScoreHistory, listLatestHealthScores, type HealthScoreRecord, type HealthScoreType } from '../intelligence/health-scores.repository.js';
 import { getMindComposite } from '../intelligence/mind-composite.service.js';
 import { listGovernedGoals } from '../intelligence/governed-goals.repository.js';
@@ -69,16 +70,32 @@ const scoreEvidence = (score: HealthScoreRecord): CareEvidence => ({
   source: `health_scores:${score.calculationVersion}`
 });
 
-const observationEvidence = (observation: HealthObservationRecord): CareEvidence => ({
-  id: `observation:${observation.id}`,
-  kind: 'observation',
-  scope: 'MEASUREMENTS',
-  title: observation.metricType.replace(/_/g, ' '),
-  summary: `Recorded by ${observation.sourceProvider} with ${observation.qualityStatus} quality status.`,
-  occurredAtISO: observation.measuredAtISO,
-  healthDay: observation.measuredAtISO.slice(0, 10),
-  source: observation.sourceProvider
-});
+const observationEvidence = (observation: HealthObservationRecord): CareEvidence => {
+  if (observation.sourceProvider === 'calculated_result') {
+    const metadata = observation.sourceMetadata ?? {};
+    const coverage = metadata.resultRevision == null ? 'coverage not reported' : `revision ${String(metadata.resultRevision)}`;
+    return {
+      id: `observation:${observation.id}`,
+      kind: 'observation',
+      scope: 'MEASUREMENTS',
+      title: `Calculated ${observation.metricType.replace(/_/g, ' ')} result`,
+      summary: `Daily calculated result using ${String(metadata.methodologyVersion ?? 'the approved methodology')} (${coverage}).`,
+      occurredAtISO: observation.providerUpdatedAtISO ?? observation.measuredAtISO,
+      healthDay: observation.measuredAtISO.slice(0, 10),
+      source: 'calculated_health_result'
+    };
+  }
+  return {
+    id: `observation:${observation.id}`,
+    kind: 'observation',
+    scope: 'MEASUREMENTS',
+    title: observation.metricType.replace(/_/g, ' '),
+    summary: `Recorded by ${observation.sourceProvider} with ${observation.qualityStatus} quality status.`,
+    occurredAtISO: observation.measuredAtISO,
+    healthDay: observation.measuredAtISO.slice(0, 10),
+    source: observation.sourceProvider
+  };
+};
 
 const scoreTypesForCare = ['recovery', 'activity', 'sleep', 'calm', 'nutrition', 'mind'] as const satisfies readonly HealthScoreType[];
 const latestByType = (scores: HealthScoreRecord[]) => new Map(scores.map((score) => [score.scoreType, score]));
@@ -103,7 +120,7 @@ export const getCareOverview = async (owner: CareOwner, input: { periodDays: Car
   const [latestScores, scoreHistory, observations, nutritionPattern, previousNutritionPattern, medicationMonitoring, previousMedicationMonitoring, biomarkers, reports, profile, careCase, mindComposite, assessments, governedGoals] = await Promise.all([
     listLatestHealthScores(owner),
     listHealthScoreHistory(owner, { limit: 500, offset: 0 }),
-    listHealthObservationsForCalculation(owner, { fromISO: `${previousStartDay}T00:00:00.000Z`, throughISO: `${addDays(range.endDay, 1)}T00:00:00.000Z` }),
+    listHealthCalculationInputs(owner, { fromISO: `${previousStartDay}T00:00:00.000Z`, throughISO: `${addDays(range.endDay, 1)}T00:00:00.000Z` }),
     getClientNutritionPattern(owner, range.endDay),
     getClientNutritionPattern(owner, previousEndDay),
     getMedicationMonitoringForOwner(owner, new Date(`${range.endDay}T12:00:00.000Z`)),

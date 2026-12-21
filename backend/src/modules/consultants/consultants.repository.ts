@@ -180,6 +180,12 @@ export type ConsultantWearableMetricSummary = {
   measuredAt: string;
   sourceProvider: string;
   acceptedRecords: number;
+  calculatedResult?: {
+    healthDay: string;
+    methodologyVersion: string;
+    resultRevision: number;
+    availabilityStatus: string;
+  };
 };
 
 export type ConsultantWearableSummary = {
@@ -187,6 +193,7 @@ export type ConsultantWearableSummary = {
   lastSyncedAt: string | null;
   dataSources: string[];
   recordsCount: number;
+  calculatedResultsCount?: number;
   latestMetrics: ConsultantWearableMetricSummary[];
 };
 
@@ -1179,7 +1186,7 @@ export const getConsultantWearableSummaryForClient = async (
     `,
     [internalClientId, accountId]
   );
-  const metricResult = await pool.query(
+  const [metricResult, calculatedResult] = await Promise.all([pool.query(
     `
       with ranked as (
         select
@@ -1208,23 +1215,67 @@ export const getConsultantWearableSummaryForClient = async (
       order by measured_at desc
     `,
     [internalClientId, accountId]
-  );
+  ), pool.query(
+    `with ranked as (
+      select metric_type,value,unit,health_day,calculated_at,source_provider,methodology_version,result_revision,availability_status,
+        row_number() over (partition by metric_type order by calculated_at desc,result_revision desc) as metric_rank,
+        count(*) over ()::int as result_count
+      from calculated_health_results
+      where client_id=$1 and user_id=$2 and availability_status='AVAILABLE'
+        and (
+          not exists (select 1 from wearable_consents wc where wc.client_id=$1 and wc.account_id=$2
+            and wc.provider=case when source_provider='apple_health' then 'APPLE_HEALTH' else 'HEALTH_CONNECT' end)
+          or exists (select 1 from wearable_consents wc where wc.client_id=$1 and wc.account_id=$2
+            and wc.status='ACTIVE' and wc.provider=case when source_provider='apple_health' then 'APPLE_HEALTH' else 'HEALTH_CONNECT' end)
+        )
+    ) select * from ranked where metric_rank=1 order by calculated_at desc`,
+    [internalClientId, accountId]
+  )]);
   const summary = summaryResult.rows[0] ?? {};
-  const dataSources = Array.isArray(summary.data_sources) ? summary.data_sources.map((item: unknown) => String(item)) : [];
-
-  return {
-    connected: Number(summary.records_count ?? 0) > 0,
-    lastSyncedAt: toIso(summary.last_synced_at),
-    dataSources,
-    recordsCount: Number(summary.records_count ?? 0),
-    latestMetrics: metricResult.rows.map((row) => ({
-      metricType: String(row.metric_type),
+  const calculatedRows = calculatedResult.rows;
+  const dataSources = [...new Set([
+    ...(Array.isArray(summary.data_sources) ? summary.data_sources.map((item: unknown) => String(item)) : []),
+    ...calculatedRows.map((row) => String(row.source_provider))
+  ])];
+  const rawMetrics: ConsultantWearableMetricSummary[] = metricResult.rows.map((row) => ({
+    metricType: String(row.metric_type),
+    latestValue: Number(row.value),
+    unit: String(row.unit),
+    measuredAt: new Date(String(row.measured_at)).toISOString(),
+    sourceProvider: String(row.source_provider),
+    acceptedRecords: Number(row.accepted_records ?? 0)
+  }));
+  const latestByMetric = new Map(rawMetrics.map((row) => [row.metricType, row]));
+  for (const row of calculatedRows) {
+    const metricType = String(row.metric_type);
+    const calculatedAt = new Date(String(row.calculated_at)).toISOString();
+    const current = latestByMetric.get(metricType);
+    if (current && current.measuredAt > calculatedAt) continue;
+    latestByMetric.set(metricType, {
+      metricType,
       latestValue: Number(row.value),
       unit: String(row.unit),
-      measuredAt: new Date(String(row.measured_at)).toISOString(),
+      measuredAt: `${String(row.health_day).slice(0, 10)}T23:59:59.000Z`,
       sourceProvider: String(row.source_provider),
-      acceptedRecords: Number(row.accepted_records ?? 0)
-    }))
+      acceptedRecords: current?.acceptedRecords ?? 0,
+      calculatedResult: {
+        healthDay: String(row.health_day).slice(0, 10),
+        methodologyVersion: String(row.methodology_version),
+        resultRevision: Number(row.result_revision),
+        availabilityStatus: String(row.availability_status)
+      }
+    });
+  }
+  const resultCount = Number(calculatedRows[0]?.result_count ?? 0);
+  const resultLastCalculatedAt = calculatedRows.map((row) => new Date(String(row.calculated_at)).toISOString()).sort().at(-1) ?? null;
+
+  return {
+    connected: Number(summary.records_count ?? 0) > 0 || resultCount > 0,
+    lastSyncedAt: [toIso(summary.last_synced_at), resultLastCalculatedAt].filter((item): item is string => item != null).sort().at(-1) ?? null,
+    dataSources,
+    recordsCount: Number(summary.records_count ?? 0),
+    calculatedResultsCount: resultCount,
+    latestMetrics: [...latestByMetric.values()].sort((left, right) => right.measuredAt.localeCompare(left.measuredAt))
   };
 };
 
@@ -1298,6 +1349,25 @@ export const listConsultantTimelineForClient = async (
         where ho.client_id = $1
           and ho.user_id = $2
           and ho.quality_status in ('accepted', 'estimated')
+
+        union all
+
+        select
+          'wearable_calculated' as type,
+          'Daily health result calculated' as title,
+          chr.metric_type || ' calculated result updated for ' || chr.health_day::text || '.' as detail,
+          chr.calculated_at as timestamp,
+          'wearable' as source
+        from calculated_health_results chr
+        where chr.client_id=$1
+          and chr.user_id=$2
+          and chr.availability_status='AVAILABLE'
+          and (
+            not exists (select 1 from wearable_consents wc where wc.client_id=$1 and wc.account_id=$2
+              and wc.provider=case when chr.source_provider='apple_health' then 'APPLE_HEALTH' else 'HEALTH_CONNECT' end)
+            or exists (select 1 from wearable_consents wc where wc.client_id=$1 and wc.account_id=$2
+              and wc.status='ACTIVE' and wc.provider=case when chr.source_provider='apple_health' then 'APPLE_HEALTH' else 'HEALTH_CONNECT' end)
+          )
       ) events
       order by timestamp desc
       limit $3

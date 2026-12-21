@@ -1,4 +1,4 @@
-import { listHealthObservationsForCalculation } from '../health/health-observations.repository.js';
+import { listHealthCalculationInputs } from '../health/health-calculation-inputs.repository.js';
 import type { ClientOwnershipContext } from '../platform/platform.types.js';
 import { createHealthScores, type HealthScoreInput } from './health-scores.repository.js';
 import { replaceDailyAggregates } from './health-aggregates.repository.js';
@@ -14,7 +14,7 @@ export const calculateCanonicalHealthScores = async (
   owner: ClientOwnershipContext,
   healthDay = new Date().toISOString().slice(0, 10)
 ) => {
-  const observations = await listHealthObservationsForCalculation(owner);
+  const observations = await listHealthCalculationInputs(owner);
   const eligible = observations.filter(
     (item) => item.qualityStatus === 'accepted' || item.qualityStatus === 'estimated'
   );

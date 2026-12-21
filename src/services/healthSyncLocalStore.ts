@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { HealthObservationDraft } from '../types';
 import type { LocalCanonicalHealthSnapshot } from './localHealthIntelligence';
-import { HEALTH_AGGREGATION_VERSION, type CanonicalDailyAggregate } from '@fiteatsy/health-intelligence';
+import { HEALTH_AGGREGATION_VERSION, canonicalHealthDay, type CanonicalDailyAggregate } from '@fiteatsy/health-intelligence';
 import {
   acknowledgeShardedPending,
   countShardedPending,
@@ -40,11 +40,31 @@ const identity = healthObservationIdentity;
 
 type StoredRecord = StoredHealthRecord;
 export type HealthSyncLifecycleTimestamps = HealthStorageLifecycle;
+export type LocalCalculatedHealthResult = {
+  resultKey: string;
+  metricType: string;
+  healthDay: string;
+  periodStartDay: string;
+  periodEndDay: string;
+  value: number | null;
+  unit: string;
+  aggregationMethod: string;
+  methodologyVersion: string;
+  aggregateVersion: string;
+  availabilityStatus: 'AVAILABLE' | 'UNAVAILABLE';
+  inputCoverage: { observationCount: number; complete: boolean; availableMetricTypes: string[]; missingMetricTypes: string[] };
+  provenance: { aggregateSource: 'HEALTHKIT_STATISTICS' | 'CANONICAL_RAW_RECOMPUTATION'; sourcePriority: number; latestMeasuredAtISO: string | null };
+  sourceProvider: 'apple_health' | 'health_connect' | null;
+  resultRevision: number;
+  acknowledgedRevision: number;
+  calculatedAtISO: string;
+  idempotencyKey: string;
+};
 type LocalSyncState = { records: Record<string, StoredRecord>; presentationRecords: Record<string, HealthObservationDraft>;
   cursors: Record<string, string>; providerConnected: boolean; canonicalScoreSnapshot: LocalCanonicalHealthSnapshot | null;
-  aggregates:CanonicalDailyAggregate[]; aggregatesDirty:boolean; lifecycle:HealthSyncLifecycleTimestamps };
+  aggregates:CanonicalDailyAggregate[]; aggregatesDirty:boolean; calculatedResults:Record<string,LocalCalculatedHealthResult>; lifecycle:HealthSyncLifecycleTimestamps };
 const emptyState = (): LocalSyncState => ({ records: {}, presentationRecords: {}, cursors: {}, providerConnected: false,
-  canonicalScoreSnapshot: null,aggregates:[],aggregatesDirty:false,lifecycle:{lastHealthReadAtISO:null,lastSavedAtISO:null,lastUploadedAtISO:null,lastFullySyncedAtISO:null} });
+  canonicalScoreSnapshot: null,aggregates:[],aggregatesDirty:false,calculatedResults:{},lifecycle:{lastHealthReadAtISO:null,lastSavedAtISO:null,lastUploadedAtISO:null,lastFullySyncedAtISO:null} });
 const scopeOperations = new Map<string, Promise<unknown>>();
 const serializeScopeOperation = <T>(scope: string, operation: () => Promise<T>): Promise<T> => {
   const previous = scopeOperations.get(scope) ?? Promise.resolve();
@@ -68,6 +88,7 @@ const readState = async (scope: string): Promise<LocalSyncState> => {
         ? candidateSnapshot as LocalCanonicalHealthSnapshot : null,
       aggregates:(parsed.aggregates??[]).filter(item=>item.aggregateVersion===HEALTH_AGGREGATION_VERSION),
       aggregatesDirty:parsed.aggregatesDirty===true||(parsed.aggregates??[]).some(item=>item.aggregateVersion!==HEALTH_AGGREGATION_VERSION),
+      calculatedResults: Object.fromEntries(Object.entries(parsed.calculatedResults ?? {}).filter(([, value]) => value != null && typeof value === 'object')) as Record<string, LocalCalculatedHealthResult>,
       lifecycle:{...emptyState().lifecycle,...parsed.lifecycle} };
   } catch {
     return emptyState();
@@ -78,7 +99,7 @@ const ensureWritableStorage = (scope: string) => migrateLegacyHealthStorage(scop
 
 const writeState = async (scope: string, state: LocalSyncState) => {
   await ensureWritableStorage(scope);
-  const pendingUploadCount = await countShardedPending(scope);
+  const pendingUploadCount = Object.values(state.calculatedResults).filter((result) => result.resultRevision > result.acknowledgedRevision).length;
   await writeShardedControlState(scope, state);
   await AsyncStorage.multiSet([
     [keyFor(scope), JSON.stringify(state)],
@@ -88,6 +109,7 @@ const writeState = async (scope: string, state: LocalSyncState) => {
       canonicalScoreSnapshot: state.canonicalScoreSnapshot,
       aggregates: state.aggregates,
       aggregatesDirty: state.aggregatesDirty,
+      calculatedResults: state.calculatedResults,
       lifecycle: state.lifecycle
     })]
   ]);
@@ -95,7 +117,7 @@ const writeState = async (scope: string, state: LocalSyncState) => {
 
 const emptyBootstrapSnapshot = () => ({
   pendingUploadCount: 0, providerConnected: false, canonicalScoreSnapshot: null as LocalCanonicalHealthSnapshot | null,
-  aggregates: [] as CanonicalDailyAggregate[], aggregatesDirty: false, lifecycle: emptyState().lifecycle
+  aggregates: [] as CanonicalDailyAggregate[], aggregatesDirty: false, calculatedResults: {} as Record<string, LocalCalculatedHealthResult>, lifecycle: emptyState().lifecycle
 });
 
 const readBootstrapSnapshot = async (scope: string) => {
@@ -114,7 +136,7 @@ const readBootstrapSnapshot = async (scope: string) => {
   if (!raw) return emptyBootstrapSnapshot();
   try {
     const parsed = JSON.parse(raw) as Partial<Pick<LocalSyncState,
-      'providerConnected' | 'canonicalScoreSnapshot' | 'aggregates' | 'aggregatesDirty' | 'lifecycle'>>
+      'providerConnected' | 'canonicalScoreSnapshot' | 'aggregates' | 'aggregatesDirty' | 'calculatedResults' | 'lifecycle'>>
       & { pendingUploadCount?: number };
     return {
       pendingUploadCount: parsed.pendingUploadCount ?? 0,
@@ -123,6 +145,7 @@ const readBootstrapSnapshot = async (scope: string) => {
         ? parsed.canonicalScoreSnapshot : null,
       aggregates: (parsed.aggregates ?? []).filter((item) => item.aggregateVersion === HEALTH_AGGREGATION_VERSION),
       aggregatesDirty: parsed.aggregatesDirty === true,
+      calculatedResults: parsed.calculatedResults ?? {},
       lifecycle: { ...emptyState().lifecycle, ...parsed.lifecycle }
     };
   } catch {
@@ -159,11 +182,146 @@ export const persistLocalHealthPresentationObservations = (
   await writeState(scope, state);
 });
 
+/** Active transport queues de-identified calculated results. Legacy raw
+ * observation entries remain retained in V3 shards but are not uploaded by
+ * the updated client flow and must not keep UI status permanently pending. */
 export const countPendingLocalObservations = (scope: string) =>
+  serializeScopeOperation(scope, async () => Object.values((await readState(scope)).calculatedResults)
+    .filter((result) => result.resultRevision > result.acknowledgedRevision).length);
+
+/** Retained only for legacy-store diagnostics and migration verification. The
+ * updated client never uploads this raw queue. */
+export const countPendingLegacyLocalObservations = (scope: string) =>
   serializeScopeOperation(scope, () => countShardedPending(scope));
 
+export const readPendingLocalCalculatedHealthResults = (scope: string, limit = 250) =>
+  serializeScopeOperation(scope, async () => Object.values((await readState(scope)).calculatedResults)
+    .filter((result) => result.resultRevision > result.acknowledgedRevision)
+    .sort((left, right) => left.calculatedAtISO.localeCompare(right.calculatedAtISO) || left.resultKey.localeCompare(right.resultKey))
+    .slice(0, limit));
+
+export const acknowledgeLocalCalculatedHealthResults = (
+  scope: string,
+  acknowledgements: Array<{ idempotencyKey: string; resultRevision: number }>
+) => serializeScopeOperation(scope, async () => {
+  if (!acknowledgements.length) return;
+  const state = await readState(scope);
+  const acknowledged = new Map(acknowledgements.map((item) => [item.idempotencyKey, item.resultRevision]));
+  for (const result of Object.values(state.calculatedResults)) {
+    const revision = acknowledged.get(result.idempotencyKey);
+    if (revision != null && revision >= result.resultRevision) result.acknowledgedRevision = result.resultRevision;
+  }
+  await writeState(scope, state);
+});
+
+const localResultProvider = (aggregate: CanonicalDailyAggregate): 'apple_health' | 'health_connect' | null => {
+  const source = String(aggregate.sourceProvider ?? '').toLowerCase();
+  if (source === 'apple_health' || source === 'apple-health') return 'apple_health';
+  if (source === 'health_connect' || source === 'health-connect' || source === 'google_health_connect') return 'health_connect';
+  return null;
+};
+
+const calculatedResultKey = (metricType: string, healthDay: string, aggregateVersion: string) =>
+  `${healthDay}|${metricType}|${aggregateVersion}`;
+
+const resultContent = (result: Omit<LocalCalculatedHealthResult, 'resultRevision' | 'acknowledgedRevision' | 'calculatedAtISO' | 'idempotencyKey'>) => JSON.stringify({
+  metricType: result.metricType,
+  healthDay: result.healthDay,
+  periodStartDay: result.periodStartDay,
+  periodEndDay: result.periodEndDay,
+  value: result.value,
+  unit: result.unit,
+  aggregationMethod: result.aggregationMethod,
+  methodologyVersion: result.methodologyVersion,
+  aggregateVersion: result.aggregateVersion,
+  availabilityStatus: result.availabilityStatus,
+  inputCoverage: result.inputCoverage,
+  provenance: result.provenance,
+  sourceProvider: result.sourceProvider
+});
+
+const unavailableResult = (existing: LocalCalculatedHealthResult, calculatedAtISO: string): LocalCalculatedHealthResult => {
+  const resultRevision = existing.resultRevision + 1;
+  return {
+    ...existing,
+    value: null,
+    availabilityStatus: 'UNAVAILABLE',
+    inputCoverage: { ...existing.inputCoverage, complete: false, missingMetricTypes: [existing.metricType] },
+    resultRevision,
+    calculatedAtISO,
+    idempotencyKey: `calculated:${existing.aggregateVersion}:${existing.metricType}:${existing.healthDay}:${resultRevision}`
+  };
+};
+
+/** Stages only daily derived values and metadata. The result contract never
+ * persists source observation ids, sample values, or source lineages. An
+ * existing result is invalidated only by an explicit native deletion for the
+ * same metric/day; absence in a later read never deletes local health data. */
+export const stageLocalCalculatedHealthResults = (
+  scope: string,
+  aggregates: CanonicalDailyAggregate[],
+  deletedObservations: HealthObservationDraft[] = [],
+  fallbackOffsetMinutes = -new Date().getTimezoneOffset(),
+  calculatedAtISO = new Date().toISOString()
+) => serializeScopeOperation(scope, async () => {
+  await ensureWritableStorage(scope);
+  const state = await readState(scope);
+  for (const aggregate of aggregates) {
+    const resultKey = calculatedResultKey(aggregate.metricType, aggregate.healthDay, aggregate.aggregateVersion);
+    const previous = state.calculatedResults[resultKey];
+    const base: Omit<LocalCalculatedHealthResult, 'resultRevision' | 'acknowledgedRevision' | 'calculatedAtISO' | 'idempotencyKey'> = {
+      resultKey,
+      metricType: aggregate.metricType,
+      healthDay: aggregate.healthDay,
+      periodStartDay: aggregate.healthDay,
+      periodEndDay: aggregate.healthDay,
+      value: aggregate.value,
+      unit: aggregate.unit,
+      aggregationMethod: aggregate.method,
+      methodologyVersion: 'HEALTH_AGGREGATION_V2',
+      aggregateVersion: aggregate.aggregateVersion,
+      availabilityStatus: 'AVAILABLE',
+      inputCoverage: {
+        observationCount: aggregate.sourceObservationIds.length,
+        complete: aggregate.rawLineageAvailable,
+        availableMetricTypes: [aggregate.metricType],
+        missingMetricTypes: []
+      },
+      provenance: {
+        aggregateSource: aggregate.aggregateSource,
+        sourcePriority: aggregate.sourcePriority,
+        latestMeasuredAtISO: aggregate.latestMeasuredAtISO
+      },
+      sourceProvider: localResultProvider(aggregate)
+    };
+    if (previous && resultContent(previous) === resultContent(base)) continue;
+    const resultRevision = (previous?.resultRevision ?? 0) + 1;
+    state.calculatedResults[resultKey] = {
+      ...base,
+      resultRevision,
+      acknowledgedRevision: previous?.acknowledgedRevision ?? 0,
+      calculatedAtISO,
+      idempotencyKey: `calculated:${base.aggregateVersion}:${base.metricType}:${base.healthDay}:${resultRevision}`
+    };
+  }
+  for (const observation of deletedObservations.filter((item) => item.deleted)) {
+    const healthDay = canonicalHealthDay(observation, fallbackOffsetMinutes);
+    const key = calculatedResultKey(observation.metricType, healthDay, HEALTH_AGGREGATION_VERSION);
+    const existing = state.calculatedResults[key];
+    if (existing?.availabilityStatus === 'AVAILABLE') state.calculatedResults[key] = unavailableResult(existing, calculatedAtISO);
+  }
+  await writeState(scope, state);
+  return Object.values(state.calculatedResults)
+    .filter((result) => result.resultRevision > result.acknowledgedRevision)
+    .sort((left, right) => left.calculatedAtISO.localeCompare(right.calculatedAtISO) || left.resultKey.localeCompare(right.resultKey));
+});
+
 export const readLocalHealthQueueDiagnostics = (scope: string, nowMs = Date.now()) =>
-  serializeScopeOperation(scope, () => readShardedQueueDiagnostics(scope, nowMs));
+  serializeScopeOperation(scope, async () => ({
+    ...await readShardedQueueDiagnostics(scope, nowMs),
+    calculatedResultPendingCount: Object.values((await readState(scope)).calculatedResults)
+      .filter((result) => result.resultRevision > result.acknowledgedRevision).length
+  }));
 
 export const performApprovedStaleHealthQueueCleanup = (scope: string) =>
   serializeScopeOperation(scope, async () => {
