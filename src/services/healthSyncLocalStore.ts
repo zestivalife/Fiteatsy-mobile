@@ -99,17 +99,23 @@ const ensureWritableStorage = (scope: string) => migrateLegacyHealthStorage(scop
 
 const writeState = async (scope: string, state: LocalSyncState) => {
   await ensureWritableStorage(scope);
-  const pendingUploadCount = Object.values(state.calculatedResults).filter((result) => result.resultRevision > result.acknowledgedRevision).length;
-  await writeShardedControlState(scope, state);
+  const pendingCalculatedResults = Object.fromEntries(Object.entries(state.calculatedResults)
+    .filter(([, result]) => result.resultRevision > result.acknowledgedRevision));
+  const boundedAggregates = [...state.aggregates]
+    .sort((left, right) => right.healthDay.localeCompare(left.healthDay) || left.metricType.localeCompare(right.metricType));
+  while (boundedAggregates.length && JSON.stringify(boundedAggregates).length > 512 * 1024) boundedAggregates.pop();
+  const persistedState = { ...state, aggregates: boundedAggregates, calculatedResults: pendingCalculatedResults };
+  const pendingUploadCount = Object.keys(pendingCalculatedResults).length;
+  await writeShardedControlState(scope, persistedState);
   await AsyncStorage.multiSet([
     [keyFor(scope), JSON.stringify(state)],
     [bootstrapKeyFor(scope), JSON.stringify({
       pendingUploadCount,
       providerConnected: state.providerConnected,
       canonicalScoreSnapshot: state.canonicalScoreSnapshot,
-      aggregates: state.aggregates,
+      aggregates: boundedAggregates,
       aggregatesDirty: state.aggregatesDirty,
-      calculatedResults: state.calculatedResults,
+      calculatedResults: pendingCalculatedResults,
       lifecycle: state.lifecycle
     })]
   ]);
@@ -304,11 +310,15 @@ export const stageLocalCalculatedHealthResults = (
       idempotencyKey: `calculated:${base.aggregateVersion}:${base.metricType}:${base.healthDay}:${resultRevision}`
     };
   }
+  const calculatedAggregateKeys = new Set(aggregates.map((aggregate) =>
+    calculatedResultKey(aggregate.metricType, aggregate.healthDay, aggregate.aggregateVersion)));
   for (const observation of deletedObservations.filter((item) => item.deleted)) {
     const healthDay = canonicalHealthDay(observation, fallbackOffsetMinutes);
     const key = calculatedResultKey(observation.metricType, healthDay, HEALTH_AGGREGATION_VERSION);
     const existing = state.calculatedResults[key];
-    if (existing?.availabilityStatus === 'AVAILABLE') state.calculatedResults[key] = unavailableResult(existing, calculatedAtISO);
+    if (existing?.availabilityStatus === 'AVAILABLE' && !calculatedAggregateKeys.has(key)) {
+      state.calculatedResults[key] = unavailableResult(existing, calculatedAtISO);
+    }
   }
   await writeState(scope, state);
   return Object.values(state.calculatedResults)

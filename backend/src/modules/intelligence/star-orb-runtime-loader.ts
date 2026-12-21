@@ -115,7 +115,7 @@ export async function loadStarOrbRuntimeInputs(
   // in the scoring projection rather than being added to it.
   const calculatedResultKeys = new Set(observations
     .filter((row) => row.sourceProvider === 'calculated_result')
-    .map((row) => `${row.measuredAtISO.slice(0, 10)}|${row.metricType}`));
+    .map((row) => `${typeof row.sourceMetadata?.healthDay === 'string' ? row.sourceMetadata.healthDay : row.measuredAtISO.slice(0, 10)}|${row.metricType}`));
   for (const row of platformAggregatesResult.rows) {
     const day=databaseDateOnly(row.health_day);const metricType=String(row.metric_type);
     if (calculatedResultKeys.has(`${day}|${metricType}`)) continue;

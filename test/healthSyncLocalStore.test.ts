@@ -117,6 +117,36 @@ describe('durable local health sync store', () => {
     expect(await readPendingLocalObservations(scope)).toHaveLength(1);
   });
 
+  it('keeps a daily result available after one source observation is deleted and the remainder is recomputed', async () => {
+    const scope = 'account:partial-delete:apple-health';
+    await persistLocalSyncBatch(scope, [observation(100, false, 'record-1'), observation(200, false, 'record-2')], { steps: 'anchor-1' });
+    let aggregates = await recomputeLocalHealthAggregates(scope, '2026-09-13T01:00:00.000Z', 0, Date.parse('2026-09-13T01:00:00.000Z'));
+    await stageLocalCalculatedHealthResults(scope, aggregates, [], 0, '2026-09-13T01:00:00.000Z');
+    await persistLocalSyncBatch(scope, [observation(0, true, 'record-1')], { steps: 'anchor-2' });
+    aggregates = await recomputeLocalHealthAggregates(scope, '2026-09-13T02:00:00.000Z', 0, Date.parse('2026-09-13T02:00:00.000Z'));
+    const pending = await stageLocalCalculatedHealthResults(scope, aggregates, [observation(0, true, 'record-1')], 0, '2026-09-13T02:00:00.000Z');
+    expect(pending.find((result) => result.metricType === 'steps')).toMatchObject({ value: 200, availabilityStatus: 'AVAILABLE' });
+  });
+
+  it('invalidates a daily result only when all applicable source observations are deleted', async () => {
+    const scope = 'account:complete-delete:apple-health';
+    await persistLocalSyncBatch(scope, [observation(100)], { steps: 'anchor-1' });
+    const aggregates = await recomputeLocalHealthAggregates(scope, '2026-09-13T01:00:00.000Z', 0, Date.parse('2026-09-13T01:00:00.000Z'));
+    await stageLocalCalculatedHealthResults(scope, aggregates, [], 0, '2026-09-13T01:00:00.000Z');
+    await persistLocalSyncBatch(scope, [observation(0, true)], { steps: 'anchor-2' });
+    const pending = await stageLocalCalculatedHealthResults(scope, [], [observation(0, true)], 0, '2026-09-13T02:00:00.000Z');
+    expect(pending.find((result) => result.metricType === 'steps')).toMatchObject({ value: null, availabilityStatus: 'UNAVAILABLE' });
+  });
+
+  it('does not invalidate a calculated result when a provider read is temporarily absent', async () => {
+    const scope = 'account:temporary-absence:apple-health';
+    await persistLocalSyncBatch(scope, [observation(100)], { steps: 'anchor-1' });
+    const aggregates = await recomputeLocalHealthAggregates(scope, '2026-09-13T01:00:00.000Z', 0, Date.parse('2026-09-13T01:00:00.000Z'));
+    await stageLocalCalculatedHealthResults(scope, aggregates, [], 0, '2026-09-13T01:00:00.000Z');
+    const pending = await stageLocalCalculatedHealthResults(scope, [], [], 0, '2026-09-13T02:00:00.000Z');
+    expect(pending.find((result) => result.metricType === 'steps')).toMatchObject({ value: 100, availabilityStatus: 'AVAILABLE' });
+  });
+
   it('performs the approved cleanup once without deleting retained health history', async () => {
     const scope = 'account:user-cleanup:apple-health';
     const oldPending = observation(100, false, 'old-pending');

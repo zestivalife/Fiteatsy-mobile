@@ -44,6 +44,7 @@ export const claimPendingHealthRecalculations=async(limit=10):Promise<HealthReca
           where existing_queue.client_id=pending_queue.client_id
             and existing_queue.health_day=pending_queue.health_day
             and existing_queue.id<>pending_queue.id
+            and existing_queue.status in ('PENDING','RUNNING')
         )
       order by pending_queue.requested_at asc,pending_queue.id asc
       for update skip locked limit $1

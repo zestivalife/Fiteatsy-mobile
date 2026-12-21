@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { aggregateDaily } from '../../backend/src/modules/intelligence/health-aggregation-v1.js';
 import { calculatedHealthResultAsCalculationInput } from '../../backend/src/modules/health/health-calculation-inputs.repository.js';
+import { canonicalHealthDay } from '@fiteatsy/health-intelligence';
 
 const result = (metricType: string, value: number, unit: string, aggregationMethod: string) => ({
   id: `result-${metricType}`,
@@ -40,8 +41,10 @@ test('calculated daily results retain exact daily sums and session durations wit
   assert.equal(sleep.endAtISO, null);
   assert.deepEqual(Object.keys(steps.sourceMetadata ?? {}).sort(), [
     'aggregateSource', 'aggregateVersion', 'aggregationMethod', 'calculationInput',
-    'methodologyVersion', 'resultRevision', 'sourceProvider'
+    'healthDay', 'methodologyVersion', 'resultRevision', 'sourceProvider'
   ]);
+  assert.equal(steps.measuredAtISO, '2026-12-14T20:01:00.000Z');
+  assert.equal(canonicalHealthDay(steps, 330), '2026-12-14');
 });
 
 test('unavailable calculated results remain missing instead of becoming zero-valued inputs', () => {

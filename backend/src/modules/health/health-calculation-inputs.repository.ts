@@ -2,7 +2,10 @@ import type { ClientOwnershipContext } from '../platform/platform.types.js';
 import { listHealthObservationsForCalculation, type HealthObservationRecord } from './health-observations.repository.js';
 import { listCalculatedHealthResults } from './calculated-health-results.repository.js';
 
-const healthDayFor = (observation: HealthObservationRecord) => observation.measuredAtISO.slice(0, 10);
+const healthDayFor = (observation: HealthObservationRecord) =>
+  typeof observation.sourceMetadata?.healthDay === 'string'
+    ? observation.sourceMetadata.healthDay
+    : observation.measuredAtISO.slice(0, 10);
 
 export const calculatedHealthResultAsCalculationInput = (result: Awaited<ReturnType<typeof listCalculatedHealthResults>>[number]): HealthObservationRecord | null => {
   if (result.availabilityStatus !== 'AVAILABLE' || result.value == null) return null;
@@ -13,14 +16,15 @@ export const calculatedHealthResultAsCalculationInput = (result: Awaited<ReturnT
   metricType: result.metricType,
   value: result.value,
   unit: result.unit,
-  measuredAtISO: `${result.healthDay}T23:59:59.000Z`,
+    measuredAtISO: result.calculatedAtISO,
   sourceProvider: 'calculated_result',
   sourceRecordId: null,
   syncKey: `calculated-result:${result.id}`,
   qualityStatus: 'accepted',
   createdAtISO: result.createdAtISO,
-  sourceMetadata: {
-    calculationInput: 'CALCULATED_HEALTH_RESULT_V1',
+    sourceMetadata: {
+      calculationInput: 'CALCULATED_HEALTH_RESULT_V1',
+      healthDay: result.healthDay,
     methodologyVersion: result.methodologyVersion,
     aggregationMethod: result.aggregationMethod,
     aggregateVersion: result.aggregateVersion,

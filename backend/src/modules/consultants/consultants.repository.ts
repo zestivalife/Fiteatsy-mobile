@@ -1250,7 +1250,9 @@ export const getConsultantWearableSummaryForClient = async (
     const metricType = String(row.metric_type);
     const calculatedAt = new Date(String(row.calculated_at)).toISOString();
     const current = latestByMetric.get(metricType);
-    if (current && current.measuredAt > calculatedAt) continue;
+    const calculatedDay = String(row.health_day).slice(0, 10);
+    const currentDay = current?.measuredAt.slice(0, 10);
+    if (current && currentDay && currentDay > calculatedDay) continue;
     latestByMetric.set(metricType, {
       metricType,
       latestValue: Number(row.value),

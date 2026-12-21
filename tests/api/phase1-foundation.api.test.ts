@@ -162,6 +162,38 @@ test('POST /v1/health/calculated-results:batch persists client-owned daily resul
   assert.equal(Number((await pool.query(`select count(*)::int as count from health_observations where client_id=$1`, [client.id])).rows[0].count), 0);
 });
 
+test('calculated-result precedence uses calculation freshness across devices and rejects conflicting idempotency content', async () => {
+  const session = await createAuthenticatedSession(server.baseUrl);
+  await grantHealthConnectConsent(session.token);
+  const headers = authHeaders(session.token);
+  const base = {
+    metricType: 'steps', healthDay: '2026-12-15', periodStartDay: '2026-12-15', periodEndDay: '2026-12-15',
+    unit: 'count', aggregationMethod: 'DAILY_SUM', methodologyVersion: 'HEALTH_AGGREGATION_V2',
+    aggregateVersion: 'HEALTH_AGGREGATION_V2', availabilityStatus: 'AVAILABLE',
+    inputCoverage: { observationCount: 1, complete: true, availableMetricTypes: ['steps'], missingMetricTypes: [] },
+    provenance: { aggregateSource: 'CANONICAL_RAW_RECOMPUTATION', sourcePriority: 500, latestMeasuredAtISO: '2026-12-15T17:00:00.000Z' },
+    sourceProvider: 'health_connect', calculatedAtISO: '2026-12-15T18:00:00.000Z'
+  };
+  const initial = await postJson(server.baseUrl, '/v1/health/calculated-results:batch', {
+    results: [{ ...base, value: 7000, resultRevision: 7, idempotencyKey: 'calculated-health-result:cross-device:7' }]
+  }, { headers });
+  assert.equal(initial.response.status, 200);
+  const replacement = await postJson(server.baseUrl, '/v1/health/calculated-results:batch', {
+    results: [{ ...base, value: 7200, resultRevision: 1, calculatedAtISO: '2026-12-15T19:00:00.000Z', idempotencyKey: 'calculated-health-result:cross-device:1' }]
+  }, { headers });
+  assert.equal(replacement.response.status, 200);
+  assert.equal(replacement.body.updated, 1);
+  const conflict = await postJson(server.baseUrl, '/v1/health/calculated-results:batch', {
+    results: [{ ...base, value: 7300, resultRevision: 1, calculatedAtISO: '2026-12-15T19:00:00.000Z', idempotencyKey: 'calculated-health-result:cross-device:1' }]
+  }, { headers });
+  assert.equal(conflict.response.status, 409);
+  assert.equal(conflict.body.error, 'CALCULATED_RESULT_IDEMPOTENCY_CONFLICT');
+  const nullProvider = await postJson(server.baseUrl, '/v1/health/calculated-results:batch', {
+    results: [{ ...base, value: 7400, sourceProvider: null, resultRevision: 2, idempotencyKey: 'calculated-health-result:cross-device:2' }]
+  }, { headers });
+  assert.equal(nullProvider.response.status, 400);
+});
+
 test('health ingestion preserves derived identities, rejects stale corrections and serializes concurrent retries', async () => {
   const session = await createAuthenticatedSession(server.baseUrl);
   await grantHealthConnectConsent(session.token);
@@ -276,12 +308,12 @@ test('recalculation claiming skips ambiguous historical states without blocking 
   await enqueueHealthRecalculation(owner,'2026-09-17','RETRY_AFTER_FAILURE');
 
   const claimed=await claimPendingHealthRecalculations(10);
-  assert.equal(claimed.length,1);
+  assert.equal(claimed.length,2);
+  assert.deepEqual(claimed.map((item) => item.healthDay),['2026-09-16','2026-09-17']);
   assert.equal(claimed[0].clientId,client.id);
-  assert.equal(claimed[0].healthDay,'2026-09-16');
   const blocked=await pool.query(`select status from health_intelligence_recalculation_queue
-    where client_id=$1 and health_day in ($2,$3) order by health_day,status`,[client.id,'2026-09-15','2026-09-17']);
-  assert.deepEqual(blocked.rows.map(row=>row.status),['PENDING','RUNNING','FAILED','PENDING']);
+    where client_id=$1 and health_day=$2 order by status`,[client.id,'2026-09-15']);
+  assert.deepEqual(blocked.rows.map(row=>row.status),['PENDING','RUNNING']);
 });
 
 test('health ingestion preserves Health Connect provenance and rejects unsafe observations atomically', async () => {

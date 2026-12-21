@@ -33,7 +33,13 @@ export type CalculatedHealthResultRecord = CalculatedHealthResultInput & {
   updatedAtISO: string;
 };
 
-type ExistingResult = { id: string; result_revision: number; idempotency_key: string; calculated_at: string };
+type ExistingResult = {
+  id: string; result_revision: number; idempotency_key: string; calculated_at: string;
+  metric_type?: string; health_day?: string | Date; period_start_day?: string | Date; period_end_day?: string | Date;
+  value?: number | string | null; unit?: string; aggregation_method?: string; methodology_version?: string;
+  aggregate_version?: string; availability_status?: string; input_coverage?: unknown; provenance?: unknown;
+  source_provider?: string | null;
+};
 
 const dateOnly = (value: unknown) => new Date(String(value)).toISOString().slice(0, 10);
 const objectValue = (value: unknown): Record<string, unknown> =>
@@ -64,10 +70,29 @@ const rowToRecord = (row: Record<string, unknown>): CalculatedHealthResultRecord
   updatedAtISO: new Date(String(row.updated_at)).toISOString()
 });
 
-const sameOrOlder = (incoming: CalculatedHealthResultInput, existing: ExistingResult) =>
-  incoming.resultRevision < Number(existing.result_revision)
-  || (incoming.resultRevision === Number(existing.result_revision)
-    && Date.parse(incoming.calculatedAtISO) <= Date.parse(String(existing.calculated_at)));
+const sameOrOlder = (incoming: CalculatedHealthResultInput, existing: ExistingResult) => {
+  const incomingAt = Date.parse(incoming.calculatedAtISO);
+  const existingAt = Date.parse(String(existing.calculated_at));
+  return incomingAt < existingAt || (incomingAt === existingAt
+    && incoming.resultRevision <= Number(existing.result_revision));
+};
+
+const sameResultContent = (incoming: CalculatedHealthResultInput, existing: ExistingResult) =>
+  existing.metric_type === incoming.metricType
+  && dateOnly(existing.health_day) === incoming.healthDay
+  && dateOnly(existing.period_start_day) === incoming.periodStartDay
+  && dateOnly(existing.period_end_day) === incoming.periodEndDay
+  && (existing.value == null ? null : Number(existing.value)) === incoming.value
+  && existing.unit === incoming.unit
+  && existing.aggregation_method === incoming.aggregationMethod
+  && existing.methodology_version === incoming.methodologyVersion
+  && existing.aggregate_version === incoming.aggregateVersion
+  && existing.availability_status === incoming.availabilityStatus
+  && JSON.stringify(objectValue(existing.input_coverage)) === JSON.stringify(incoming.inputCoverage)
+  && JSON.stringify(objectValue(existing.provenance)) === JSON.stringify(incoming.provenance)
+  && (existing.source_provider ?? null) === (incoming.sourceProvider ?? null)
+  && Number(existing.result_revision) === incoming.resultRevision
+  && Date.parse(String(existing.calculated_at)) === Date.parse(incoming.calculatedAtISO);
 
 export const upsertCalculatedHealthResults = async (
   owner: ClientOwnershipContext,
@@ -82,6 +107,15 @@ export const upsertCalculatedHealthResults = async (
     await client.query('begin');
     await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`calculated-health-results:${owner.clientId}`]);
     for (const input of inputs) {
+      const sameKeyResult = await client.query<ExistingResult>(
+        `select * from calculated_health_results where client_id=$1 and idempotency_key=$2 for update`,
+        [owner.clientId, input.idempotencyKey]
+      );
+      if (sameKeyResult.rows[0]) {
+        if (!sameResultContent(input, sameKeyResult.rows[0])) throw new Error('CALCULATED_RESULT_IDEMPOTENCY_CONFLICT');
+        duplicate.push({ metricType: input.metricType, healthDay: input.healthDay, resultRevision: input.resultRevision });
+        continue;
+      }
       const existingResult = await client.query<ExistingResult>(
         `select id,result_revision,idempotency_key,calculated_at from calculated_health_results
           where client_id=$1 and health_day=$2::date and metric_type=$3 and methodology_version=$4 for update`,
@@ -104,8 +138,8 @@ export const upsertCalculatedHealthResults = async (
           availability_status=excluded.availability_status,input_coverage=excluded.input_coverage,provenance=excluded.provenance,
           source_provider=excluded.source_provider,result_revision=excluded.result_revision,calculated_at=excluded.calculated_at,
           idempotency_key=excluded.idempotency_key,updated_at=now()
-        where excluded.result_revision > calculated_health_results.result_revision
-          or (excluded.result_revision=calculated_health_results.result_revision and excluded.calculated_at>calculated_health_results.calculated_at)
+        where excluded.calculated_at > calculated_health_results.calculated_at
+          or (excluded.calculated_at=calculated_health_results.calculated_at and excluded.result_revision>calculated_health_results.result_revision)
         returning *`,
         [existing?.id ?? `hresult_${crypto.randomUUID()}`, owner.accountId, owner.clientId, tenantId, input.metricType,
           input.healthDay, input.periodStartDay, input.periodEndDay, input.value, input.unit, input.aggregationMethod,

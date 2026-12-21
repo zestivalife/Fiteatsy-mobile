@@ -66,3 +66,13 @@ export const calculateCanonicalHealthScoreWindow = async (
   }
   return results;
 };
+
+export const calculateCanonicalHealthScoreDays = async (
+  owner: ClientOwnershipContext,
+  healthDays: string[]
+) => {
+  const days = [...new Set(healthDays)].sort();
+  const results = [];
+  for (const healthDay of days) results.push(await calculateCanonicalHealthScores(owner, healthDay));
+  return results;
+};

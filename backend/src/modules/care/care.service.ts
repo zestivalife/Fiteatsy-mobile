@@ -50,6 +50,10 @@ const addDays = (day: string, offset: number) => {
   return toDay(value);
 };
 const isValidDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T12:00:00.000Z`));
+const healthDayForObservation = (observation: HealthObservationRecord) =>
+  observation.sourceProvider === 'calculated_result' && typeof observation.sourceMetadata?.healthDay === 'string'
+    ? observation.sourceMetadata.healthDay
+    : observation.measuredAtISO.slice(0, 10);
 
 export const resolveCareRange = (periodDays: CarePeriodDays, healthDay: string): CareRange => {
   if (!CARE_PERIODS.includes(periodDays)) throw new RangeError('Unsupported Care period.');
@@ -81,7 +85,7 @@ const observationEvidence = (observation: HealthObservationRecord): CareEvidence
       title: `Calculated ${observation.metricType.replace(/_/g, ' ')} result`,
       summary: `Daily calculated result using ${String(metadata.methodologyVersion ?? 'the approved methodology')} (${coverage}).`,
       occurredAtISO: observation.providerUpdatedAtISO ?? observation.measuredAtISO,
-      healthDay: observation.measuredAtISO.slice(0, 10),
+      healthDay: healthDayForObservation(observation),
       source: 'calculated_health_result'
     };
   }
@@ -92,7 +96,7 @@ const observationEvidence = (observation: HealthObservationRecord): CareEvidence
     title: observation.metricType.replace(/_/g, ' '),
     summary: `Recorded by ${observation.sourceProvider} with ${observation.qualityStatus} quality status.`,
     occurredAtISO: observation.measuredAtISO,
-    healthDay: observation.measuredAtISO.slice(0, 10),
+    healthDay: healthDayForObservation(observation),
     source: observation.sourceProvider
   };
 };
@@ -135,7 +139,10 @@ export const getCareOverview = async (owner: CareOwner, input: { periodDays: Car
   ]);
   const currentByType = latestByType(latestScores);
   const rangeScores = scoreHistory.filter((score) => score.healthDay != null && score.healthDay >= range.startDay && score.healthDay <= range.endDay);
-  const currentObservations = observations.filter((item) => item.measuredAtISO.slice(0, 10) >= range.startDay && item.measuredAtISO.slice(0, 10) <= range.endDay);
+  const currentObservations = observations.filter((item) => {
+    const healthDay = healthDayForObservation(item);
+    return healthDay >= range.startDay && healthDay <= range.endDay;
+  });
   const evidence: CareEvidence[] = [
     ...latestScores.map(scoreEvidence),
     ...currentObservations.map(observationEvidence),

@@ -102,6 +102,8 @@ export const normalizeCanonicalObservation=(o:CanonicalObservation):CanonicalObs
   return {...o,value:o.value*factor,unit:semantics.unit};
 };
 export const canonicalHealthDay=(o:CanonicalObservation,fallbackOffsetMinutes:number)=>{
+  const explicitHealthDay = metadataString(o,'healthDay');
+  if(o.sourceProvider==='calculated_result' && /^\d{4}-\d{2}-\d{2}$/.test(explicitHealthDay)) return explicitHealthDay;
   const timestamp=o.metricType.startsWith('sleep_')||o.metricType==='workout_minutes'?(o.endAtISO||o.measuredAtISO):o.measuredAtISO;
   return offsetDay(timestamp,o.timezoneOffsetMinutes??fallbackOffsetMinutes);
 };

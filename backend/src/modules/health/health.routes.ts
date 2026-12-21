@@ -8,7 +8,7 @@ import {
   listHealthObservations
 } from './health-observations.repository.js';
 import { ClientOwnershipContext } from '../platform/platform.types.js';
-import { calculateCanonicalHealthScoreWindow, calculateCanonicalHealthScores as calculateHealthScores } from '../intelligence/canonical-health-calculation-engine.js';
+import { calculateCanonicalHealthScoreDays, calculateCanonicalHealthScoreWindow, calculateCanonicalHealthScores as calculateHealthScores } from '../intelligence/canonical-health-calculation-engine.js';
 import {persistAggregateAssertions,enqueueHealthRecalculation} from '../intelligence/health-aggregate-assertions.repository.js';
 import {aggregateDaily} from '../intelligence/health-aggregation-v1.js';
 import {listDailyAggregates} from '../intelligence/health-aggregates.repository.js';
@@ -120,8 +120,8 @@ const calculatedResultSchema = z.object({
   value: z.number().finite().nullable(),
   unit: z.string().trim().min(1).max(40),
   aggregationMethod: z.string().trim().min(1).max(100),
-  methodologyVersion: z.string().trim().min(1).max(120),
-  aggregateVersion: z.string().trim().min(1).max(120),
+  methodologyVersion: z.literal('HEALTH_AGGREGATION_V2'),
+  aggregateVersion: z.literal('HEALTH_AGGREGATION_V2'),
   availabilityStatus: z.enum(['AVAILABLE', 'UNAVAILABLE']),
   inputCoverage: z.object({
     observationCount: z.number().int().nonnegative(),
@@ -134,7 +134,7 @@ const calculatedResultSchema = z.object({
     sourcePriority: z.number().int().min(0).max(1_000),
     latestMeasuredAtISO: z.string().datetime().nullable()
   }).strip(),
-  sourceProvider: z.enum(['apple_health', 'health_connect']).nullable(),
+  sourceProvider: z.enum(['apple_health', 'health_connect']),
   resultRevision: z.number().int().positive().max(2_147_483_647),
   calculatedAtISO: z.string().datetime(),
   idempotencyKey: z.string().trim().min(20).max(300)
@@ -161,6 +161,12 @@ const currentOwner = (account: ReturnType<typeof getAuthenticatedAccount>): Clie
   accountId: account.accountId,
   clientId: account.client.id
 });
+
+const shiftHealthDay = (healthDay: string, offset: number) =>
+  new Date(Date.parse(`${healthDay}T12:00:00.000Z`) + offset * 86_400_000).toISOString().slice(0, 10);
+
+const affectedHealthDays = (inputDays: string[]) => [...new Set(inputDays.flatMap((healthDay) =>
+  Array.from({ length: 7 }, (_, offset) => shiftHealthDay(healthDay, offset - 6))))].sort();
 
 const toObservationDto = (observation: HealthObservationRecord, fiteatsyClientId: string) => ({
   id: observation.id,
@@ -371,14 +377,16 @@ healthRouter.post('/calculated-results:batch', async (req, res, next) => {
     }
   }
 
-  const healthDay = [...parsed.data.results].sort((left, right) => left.healthDay.localeCompare(right.healthDay)).at(-1)!.healthDay;
+  const inputDays = [...new Set(parsed.data.results.map((result) => result.healthDay))].sort();
+  const healthDay = inputDays.at(-1)!;
+  const recalculationDays = affectedHealthDays(inputDays);
   try {
     const persisted = await upsertCalculatedHealthResults(owner, parsed.data.results as CalculatedHealthResultInput[]);
-    const scoreWindow = await calculateCanonicalHealthScoreWindow(owner, healthDay, 7);
-    const starOrb = await recalculateAndPersistStarOrb(owner, healthDay, {
+    const scoreWindow = await calculateCanonicalHealthScoreDays(owner, recalculationDays);
+    const starOrbWindows = await Promise.all(inputDays.map((day) => recalculateAndPersistStarOrb(owner, day, {
       tenantId: account.client.tenantId,
       timezone: parsed.data.timezone ?? 'UTC'
-    });
+    })));
     const acknowledgements = [...persisted.accepted, ...persisted.updated]
       .map((item) => ({ idempotencyKey: item.idempotencyKey, resultRevision: item.resultRevision }));
     for (const item of persisted.duplicate) {
@@ -395,11 +403,15 @@ healthRouter.post('/calculated-results:batch', async (req, res, next) => {
       recalculated: true,
       calculationVersion: 'HEALTH_INTELLIGENCE_V1',
       historyDaysRecalculated: scoreWindow.length,
-      starOrbDaysPersisted: starOrb.days.length
+      starOrbDaysPersisted: new Set(starOrbWindows.flatMap((window) => window.days.map((day) => day.healthDay))).size
     });
   } catch (originalError) {
+    if (originalError instanceof Error && originalError.message === 'CALCULATED_RESULT_IDEMPOTENCY_CONFLICT') {
+      return res.status(409).json({ error: originalError.message });
+    }
     try {
-      await enqueueHealthRecalculation(owner, healthDay, originalError instanceof Error ? originalError.message.slice(0, 100) : 'CALCULATED_RESULT_SYNC_FAILED');
+      await Promise.all(recalculationDays.map((day) => enqueueHealthRecalculation(owner, day,
+        originalError instanceof Error ? originalError.message.slice(0, 100) : 'CALCULATED_RESULT_SYNC_FAILED')));
     } catch (queueError) {
       console.error('CALCULATED_RESULT_RECALCULATION_ENQUEUE_FAILURE', {
         errorCode: queueError instanceof Error ? queueError.name.slice(0, 80) : 'UNKNOWN'
