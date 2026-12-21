@@ -78,7 +78,10 @@ describe('cinematic app intro contract', () => {
     expect(source).toContain("backgroundColor: 'rgba(0, 0, 0, 0.7)'");
     expect(source.indexOf('<VideoView')).toBeLessThan(source.indexOf('styles.videoOverlay'));
     expect(source.indexOf('styles.videoOverlay')).toBeLessThan(source.indexOf('<ZestivaWordmark'));
-    expect(fs.readdirSync(videoDirectory).filter((filename) => filename.endsWith('.mp4'))).toHaveLength(0);
+    const bundledVideoFiles = fs.existsSync(videoDirectory)
+      ? fs.readdirSync(videoDirectory).filter((filename) => filename.endsWith('.mp4'))
+      : [];
+    expect(bundledVideoFiles).toHaveLength(0);
     expect(source).toContain("backgroundColor: '#000000'");
   });
 
