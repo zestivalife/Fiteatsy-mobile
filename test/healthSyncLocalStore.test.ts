@@ -27,6 +27,7 @@ import {
   HEALTH_STORAGE_NATIVE_WRITE_MAX_ENTRIES,
   migrateLegacyHealthStorage
 } from '../src/services/healthSyncShardedStore';
+import type { CanonicalDailyAggregate } from '@fiteatsy/health-intelligence';
 
 const observation = (value: number, deleted = false, recordId = 'record-1') => ({
   metricType: 'steps', value, unit: deleted ? 'deleted' : 'count',
@@ -115,6 +116,86 @@ describe('durable local health sync store', () => {
     await acknowledgeLocalCalculatedHealthResults(scope, [{ idempotencyKey: pending.idempotencyKey, resultRevision: pending.resultRevision }]);
     expect(await countPendingLocalObservations(scope)).toBe(0);
     expect(await readPendingLocalObservations(scope)).toHaveLength(1);
+  });
+
+  it('preserves the platform provider on daily statistics so Star Orb uploads pass validation', async () => {
+    const scope = 'account:healthkit-statistics:apple-health';
+    await persistLocalHealthPresentationObservations(scope, [{
+      metricType: 'steps',
+      value: 1151,
+      unit: 'count',
+      measuredAtISO: '2026-12-21T10:13:00.000Z',
+      startAtISO: '2026-12-21T00:00:00.000Z',
+      endAtISO: '2026-12-21T10:13:00.000Z',
+      sourceProvider: 'apple_health',
+      sourceRecordId: 'daily-total:steps:2026-12-21',
+      syncKey: 'apple_health:daily-total:steps:2026-12-21',
+      sourceMetadata: {
+        measurementMethod: 'HEALTHKIT_DAILY_CUMULATIVE_STATISTIC'
+      }
+    }]);
+    const aggregates = await recomputeLocalHealthAggregates(
+      scope,
+      '2026-12-21T10:14:00.000Z',
+      330,
+      Date.parse('2026-12-21T10:14:00.000Z')
+    );
+    expect(aggregates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ metricType: 'steps', sourceProvider: 'apple_health', sourcePriority: 600 })
+    ]));
+    await stageLocalCalculatedHealthResults(scope, aggregates, [], 330, '2026-12-21T10:14:00.000Z');
+    expect(await readPendingLocalCalculatedHealthResults(scope)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ metricType: 'steps', sourceProvider: 'apple_health', value: 1151 })
+    ]));
+  });
+
+  it('preserves Health Connect provider identity for calculated-result uploads', async () => {
+    const scope = 'account:health-connect-statistics:health-connect';
+    await persistLocalHealthPresentationObservations(scope, [{
+      metricType: 'steps',
+      value: 4439,
+      unit: 'count',
+      measuredAtISO: '2026-12-21T10:13:00.000Z',
+      sourceProvider: 'health_connect',
+      sourceRecordId: 'health-connect:steps:2026-12-21',
+      syncKey: 'health_connect:steps:2026-12-21',
+      sourceMetadata: { sourceApplication: 'com.google.android.apps.fitness' }
+    }]);
+    const aggregates = await recomputeLocalHealthAggregates(
+      scope,
+      '2026-12-21T10:14:00.000Z',
+      330,
+      Date.parse('2026-12-21T10:14:00.000Z')
+    );
+    expect(aggregates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ metricType: 'steps', sourceProvider: 'health_connect', sourcePriority: 300 })
+    ]));
+    await stageLocalCalculatedHealthResults(scope, aggregates, [], 330, '2026-12-21T10:14:00.000Z');
+    expect(await readPendingLocalCalculatedHealthResults(scope)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ metricType: 'steps', sourceProvider: 'health_connect', value: 4439 })
+    ]));
+  });
+
+  it('recovers an acknowledged invalid-provider result on restart without clearing history or reusing its idempotency key', async () => {
+    const scope = 'account:recovery-after-rejection:apple-health';
+    const baseAggregate: CanonicalDailyAggregate = {
+      healthDay: '2026-12-21', metricType: 'steps', value: 1151, unit: 'count', method: 'DAILY_SUM',
+      latest: 1151, average: 1151, minimum: 1151, maximum: 1151,
+      sourceObservationIds: ['apple_health:daily-total:steps:2026-12-21'],
+      sourceProvider: 'platform_aggregate', sourcePriority: 600, aggregateVersion: 'HEALTH_AGGREGATION_V2', lineageHash: 'legacy-lineage',
+      latestMeasuredAtISO: '2026-12-21T10:13:00.000Z', calculatedAtISO: '2026-12-21T10:14:00.000Z',
+      aggregateSource: 'HEALTHKIT_STATISTICS', rawLineageAvailable: false
+    };
+    await stageLocalCalculatedHealthResults(scope, [{ ...baseAggregate, sourceProvider: 'platform_aggregate' }], [], 330, '2026-12-21T10:14:00.000Z');
+    const [rejected] = await readPendingLocalCalculatedHealthResults(scope);
+    expect(rejected).toMatchObject({ sourceProvider: null, resultRevision: 1 });
+    await acknowledgeLocalCalculatedHealthResults(scope, [{ idempotencyKey: rejected.idempotencyKey, resultRevision: rejected.resultRevision }]);
+
+    await stageLocalCalculatedHealthResults(scope, [{ ...baseAggregate, sourceProvider: 'apple_health' }], [], 330, '2026-12-21T10:15:00.000Z');
+    const [recovered] = await readPendingLocalCalculatedHealthResults(scope);
+    expect(recovered).toMatchObject({ sourceProvider: 'apple_health', resultRevision: 2, acknowledgedRevision: 1 });
+    expect(recovered.idempotencyKey).not.toBe(rejected.idempotencyKey);
+    expect(await readPendingLocalCalculatedHealthResults(scope)).toHaveLength(1);
   });
 
   it('keeps a daily result available after one source observation is deleted and the remainder is recomputed', async () => {

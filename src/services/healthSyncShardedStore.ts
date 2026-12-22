@@ -392,11 +392,10 @@ export const recomputeShardedAggregates = async (
   }
   for (const bucket of presentation.buckets) {
     for (const item of Object.values(await presentationRows(scope, bucket))) {
-      add({
-        ...item,
-        sourceProvider: item.sourceMetadata?.measurementMethod === 'HEALTHKIT_DAILY_CUMULATIVE_STATISTIC'
-          ? 'platform_aggregate' : item.sourceProvider
-      });
+      // The measurement method already gives platform cumulative statistics
+      // their canonical source priority. Preserve the provider identity so the
+      // derived result remains valid for the calculated-results upload contract.
+      add(item);
     }
   }
   const output: CanonicalDailyAggregate[] = [];
