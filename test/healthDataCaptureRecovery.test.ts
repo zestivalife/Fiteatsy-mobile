@@ -177,6 +177,22 @@ describe('end-to-end health data capture recovery contracts', () => {
     expect(diagnostics).not.toContain('Authorization');
   });
 
+  test('successful calculated-result acknowledgement closes downstream diagnostic stages', () => {
+    const { buildHealthSourceDiagnostics } = require('../src/services/healthSourceDiagnostics');
+    const diagnostics = buildHealthSourceDiagnostics('APPLE_HEALTH', {
+      provider: 'Apple Health',
+      observations: [{ metricType: 'steps', value: 129, measuredAtISO: '2026-12-22T10:00:00.000Z' }],
+      dataQuality: { connectedMetrics: { steps: 'synced' } }
+    }, { state: 'SUCCESS' });
+    const steps = diagnostics.find((item: { metricKey: string }) => item.metricKey === 'steps');
+    expect(steps).toEqual(expect.objectContaining({
+      backendPersistenceState: 'SUCCESS',
+      dailyAggregateState: 'SUCCESS',
+      calculationState: 'SUCCESS',
+      orbState: 'SUCCESS'
+    }));
+  });
+
   test('both providers expose non-sensitive count diagnostics', () => {
     const apple = read('src/services/appleHealthService.ts');
     const android = read('src/services/healthConnectService.ts');

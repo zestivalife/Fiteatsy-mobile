@@ -119,7 +119,7 @@ const serverSnapshot = (value: HealthIntelligenceV1): LocalCanonicalHealthSnapsh
 });
 
 const candidateFrameworkScore=(score:CandidateStarOrbValidation['days'][number]['activity']):Omit<FrameworkScore,'calculationVersion'>&{calculationVersion:string}=>({
-  key:score.domain,score:score.score,status:score.status,confidence:score.confidence,trend:null,componentCoverage:score.componentCoverage,
+  key:score.domain,score:score.score,status:score.status,confidence:score.confidence,trend:null,componentCoverage:score.componentCoverage,healthDay:score.healthDay,
   inputsUsed:score.inputsUsed,inputsMissing:score.inputsMissing,inputsNotApplicable:[],methodologyPending:[],
   contributingFactors:score.contributingFactors,recommendedActions:[],explanation:score.explanation,
   freshness:score.inputFreshness==='STALE'?'STALE':score.inputFreshness==='CURRENT'?'CURRENT':'UNKNOWN',

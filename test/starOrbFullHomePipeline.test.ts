@@ -41,6 +41,7 @@ test('authenticated candidate API projection reaches the complete Home Star Orb 
   const view=render(React.createElement(HomeScreen));
   expect(view.getByTestId('star-orb-surface')).toBeTruthy();
   expect(view.getByText('80/100')).toBeTruthy();
+  expect(candidateResponseToHomeSnapshot(response)?.scores.sleep.healthDay).toBe('2026-11-18');
   for(const value of [74,75,76,77,78,79,80])expect(view.getByText(`${value}%`)).toBeTruthy();
   for(const label of ['Calm','Activity','Nutrition','Mind','Sleep'])expect(view.getAllByText(label).length).toBeGreaterThan(0);
 });
@@ -72,4 +73,12 @@ test('candidate methodology-pending Recovery does not borrow a canonical number 
   expect(view.getByText('--/100')).toBeTruthy();
   expect(view.getByText('Methodology pending')).toBeTruthy();
   expect(view.queryByText('62/100')).toBeNull();
+});
+
+test('Sleep does not display a historical score when the current health day has no sleep data',()=>{
+  (useCanonicalHealthSyncCoordinator as jest.Mock).mockReturnValue({candidateIntelligence:candidateResponseToHomeSnapshot(response),canonicalIntelligence:null,aggregates:[],lifecycle:{lastUploadedAtISO:null}});
+  const view=render(React.createElement(HomeScreen));
+  fireEvent.press(view.getAllByText('Sleep')[0]);
+  expect(view.getByText('--/100')).toBeTruthy();
+  expect(view.queryByText('80/100')).toBeNull();
 });

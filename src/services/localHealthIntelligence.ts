@@ -26,6 +26,7 @@ export type CanonicalHealthInputs = {
 
 export type LocalFrameworkScore = Omit<ScoreResult, 'calculationVersion'> & {
   calculationVersion: string;
+  healthDay?: string | null;
 };
 
 export type LocalCanonicalHealthSnapshot = {

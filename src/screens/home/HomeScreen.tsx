@@ -26,7 +26,7 @@ import { MainTabParamList, RootStackParamList } from '../../navigation/types';
 import { getDraftAssessmentSession, getLatestAssessmentResult } from '../../services/assessmentService';
 import { useAppContext } from '../../state/AppContext';
 import { resolveAuthoritativeHealthScore, useCanonicalHealthSyncCoordinator } from '../../services/canonicalHealthSyncCoordinator';
-import { hasCanonicalMetricData } from '../../services/healthPresentationState';
+import { hasCanonicalMetricData, scoreForHealthDay } from '../../services/healthPresentationState';
 import { getNutritionExperience, type NutritionExperience } from '../../services/nutritionExperienceService';
 import {
   getHealthScoreHistory,
@@ -286,6 +286,12 @@ export const HomeScreen = () => {
     recovery: resolveScore('recovery')
   };
   if (health.candidateIntelligence?.mindComposite) authoritativeScores.mind=health.candidateIntelligence.mindComposite;
+  const currentDate = new Date();
+  const currentHealthDay = [currentDate.getFullYear(), String(currentDate.getMonth() + 1).padStart(2, '0'),
+    String(currentDate.getDate()).padStart(2, '0')].join('-');
+  const currentDayAggregates = health.aggregates.filter((item) => item.healthDay === currentHealthDay);
+  const hasCurrentDaySleep = hasCanonicalMetricData(currentDayAggregates, ['sleep_minutes']);
+  const sleepFramework = scoreForHealthDay(authoritativeScores.sleep, currentHealthDay, hasCurrentDaySleep);
   const metrics: RecoveryMetric[] = [
     {
       key: 'calm',
@@ -326,7 +332,7 @@ export const HomeScreen = () => {
     {
       key: 'sleep',
       label: 'Sleep',
-      score: normalizeScore(authoritativeScores.sleep?.score),
+      score: normalizeScore(sleepFramework?.score),
       color: '#0F80FF',
       position: 'bottomRight',
       DefaultIcon: SleepDefaultIcon,
@@ -352,7 +358,7 @@ export const HomeScreen = () => {
   const frameworkByMetric = {
     healthIntelligence: authoritativeScores.recovery,
     mind: authoritativeScores.mind,
-    sleep: authoritativeScores.sleep,
+    sleep: sleepFramework,
     activity: authoritativeScores.activity,
     nourishment: authoritativeScores.nutrition,
     calm: authoritativeScores.calm
@@ -361,16 +367,13 @@ export const HomeScreen = () => {
   const selectedComponentCoverage = selectedFramework && 'componentCoverage' in selectedFramework
     ? selectedFramework.componentCoverage
     : undefined;
-  const currentDate = new Date();
-  const currentHealthDay = [currentDate.getFullYear(), String(currentDate.getMonth() + 1).padStart(2, '0'),
-    String(currentDate.getDate()).padStart(2, '0')].join('-');
   const hasCurrentDayActivity = hasCanonicalMetricData(
-    health.aggregates.filter((item) => item.healthDay === currentHealthDay),
+    currentDayAggregates,
     ['steps', 'active_minutes', 'workout_minutes']
   );
   const selectedMetricAvailability: Partial<Record<MetricKey, boolean>> = {
     activity: hasCurrentDayActivity,
-    sleep: hasCanonicalMetricData(health.aggregates, ['sleep_minutes']),
+    sleep: hasCurrentDaySleep,
     calm: hasCanonicalMetricData(health.aggregates, ['hrv_sdnn_ms', 'hrv_rmssd_ms', 'mindfulness_minutes'])
   };
   const selectedState = selectedMetric === 'activity'

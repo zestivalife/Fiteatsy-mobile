@@ -5,6 +5,11 @@ export type SleepStagePresentation = {
   stages: string[];
 };
 
+export type HealthDayScore = {
+  score: number | null;
+  healthDay?: string | null;
+};
+
 const finitePositive = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
@@ -30,6 +35,16 @@ export const hasCanonicalMetricData = (
   aggregates: CanonicalDailyAggregate[],
   metricTypes: string[]
 ) => latestAggregate(aggregates, metricTypes) != null;
+
+/** A single-day score must not outlive the health-day data that produced it. */
+export const scoreForHealthDay = <T extends HealthDayScore>(
+  score: T | null | undefined,
+  healthDay: string,
+  hasCurrentDayData: boolean
+): T | null => {
+  if (!score || !hasCurrentDayData) return null;
+  return score.healthDay && score.healthDay !== healthDay ? null : score;
+};
 
 /**
  * Sleep stages are only presented for the same canonical wake-day as a valid

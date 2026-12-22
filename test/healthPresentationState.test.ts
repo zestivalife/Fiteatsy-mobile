@@ -1,4 +1,4 @@
-import { baselineCopy, buildSleepStagePresentation, currentDayAggregate, hasCanonicalMetricData } from '../src/services/healthPresentationState';
+import { baselineCopy, buildSleepStagePresentation, currentDayAggregate, hasCanonicalMetricData, scoreForHealthDay } from '../src/services/healthPresentationState';
 import type { CanonicalDailyAggregate } from '@fiteatsy/health-intelligence';
 
 const row = (healthDay: string, metricType: string, value: number): CanonicalDailyAggregate => ({
@@ -42,5 +42,13 @@ describe('post-sync health presentation integrity', () => {
     const aggregates = [row('2026-08-04', 'steps', 1750), row('2026-09-20', 'steps', 513)];
     expect(currentDayAggregate(aggregates, ['steps'], Date.parse('2026-09-20T12:00:00.000Z'), 0)?.value).toBe(513);
     expect(currentDayAggregate(aggregates, ['steps'], Date.parse('2026-09-21T12:00:00.000Z'), 0)).toBeNull();
+  });
+
+  it('does not display a historical single-day score when today has no matching measurement', () => {
+    const score = { score: 79, healthDay: '2026-09-20' };
+    expect(scoreForHealthDay(score, '2026-09-21', false)).toBeNull();
+    expect(scoreForHealthDay(score, '2026-09-20', true)).toEqual(score);
+    expect(scoreForHealthDay({ score: null, healthDay: '2026-09-21' }, '2026-09-21', true))
+      .toEqual({ score: null, healthDay: '2026-09-21' });
   });
 });

@@ -9,6 +9,7 @@ import { getThemeColors, radius, spacing, typography } from '../../design/tokens
 import type { RootStackParamList } from '../../navigation/types';
 import { useCanonicalHealthSyncCoordinator } from '../../services/canonicalHealthSyncCoordinator';
 import { buildHealthTrend, displayUnit, displayValue, metricFreshness, type HealthRange } from '../../services/healthOverviewViewModel';
+import { latestAggregate } from '../../services/healthPresentationState';
 import { useAppContext } from '../../state/AppContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'HealthMetricDetail'>;
@@ -31,10 +32,11 @@ export const HealthMetricDetailScreen = ({ route }: Props) => {
   const unit = metric ? displayUnit(metric.definition.backendCanonicalType, metric.definition.unit) : '';
   const value = observation && metric ? displayValue(metric.definition.backendCanonicalType, observation.value) : null;
   const denied = metric?.errorClass?.toLowerCase().includes('permission') || metric?.errorClass?.toLowerCase().includes('denied');
-  const latestSleepDay = metric?.definition.metricKey === 'sleep'
-    ? health.aggregates.filter((row) => row.metricType.startsWith('sleep_')).sort((a, b) => b.healthDay.localeCompare(a.healthDay))[0]?.healthDay
+  const totalSleep = metric?.definition.metricKey === 'sleep'
+    ? latestAggregate(health.aggregates, ['sleep_minutes'])
     : null;
-  const sleepStages = latestSleepDay
+  const latestSleepDay = totalSleep?.healthDay ?? null;
+  const sleepStages = value != null && latestSleepDay
     ? health.aggregates.filter((row) => row.healthDay === latestSleepDay && ['sleep_deep_minutes', 'sleep_core_minutes', 'sleep_rem_minutes', 'sleep_awake_minutes'].includes(row.metricType))
     : [];
 

@@ -27,9 +27,9 @@ export const buildHealthSourceDiagnostics=(sourcePlatform:HealthSourceMetricDiag
     requestState:!supported?'NOT_APPLICABLE':'SUCCESS',localQueryState,localRecordCount:records.length,
     latestLocalTimestamp:records.reduce<string|null>((latest,item)=>!latest||item.measuredAtISO>latest?item.measuredAtISO:latest,null),
     normalisationState:records.length?'SUCCESS':localQueryState,dedupState:records.length?'SUCCESS':localQueryState,
-    uploadState:upload.state,backendPersistenceState:uploaded?'SUCCESS':upload.state,dailyAggregateState:uploaded?'PENDING':upload.state,
-    calculationState:uploaded?'PENDING':upload.state,trackerState:records.length?'DATA_AVAILABLE':localQueryState,
-    orbState:definition.downstreamUsage.includes('star_orb')?(uploaded?'PENDING':upload.state):'NOT_APPLICABLE',
+    uploadState:upload.state,backendPersistenceState:uploaded?'SUCCESS':upload.state,dailyAggregateState:uploaded?'SUCCESS':upload.state,
+    calculationState:uploaded?'SUCCESS':upload.state,trackerState:records.length?'DATA_AVAILABLE':localQueryState,
+    orbState:definition.downstreamUsage.includes('star_orb')?(uploaded?'SUCCESS':upload.state):'NOT_APPLICABLE',
     lastErrorClass:upload.errorClass??(localQueryState==='ERROR'?'LOCAL_QUERY_ERROR':null),
     lastErrorMessageSafe:upload.errorClass?'Health data upload is pending.':localQueryState==='ERROR'?'This metric could not be read.':null};
 });

@@ -22,7 +22,7 @@ import { calculateTrackerBodyBiomarkerHealth, calculateTrackerEnergyBalance, cal
 import { getAssessmentHistory, type AssessmentResult } from '../../services/assessmentService';
 import {getHealthIntelligenceV1,getHealthScoreHistory,getHealthScoreSummary,type HealthIntelligenceV1,type HealthScore,type HealthScoreSummary,type HealthScoreType} from '../../services/healthIntelligenceService';
 import { resolveAuthoritativeHealthScore, useCanonicalHealthSyncCoordinator, type CandidateHomeSnapshot, type HealthObservationDto } from '../../services/canonicalHealthSyncCoordinator';
-import { baselineCopy, buildSleepStagePresentation, currentDayAggregate, hasCanonicalMetricData } from '../../services/healthPresentationState';
+import { baselineCopy, buildSleepStagePresentation, currentDayAggregate, hasCanonicalMetricData, scoreForHealthDay } from '../../services/healthPresentationState';
 import type { LocalFrameworkScore } from '../../services/localHealthIntelligence';
 
 type RangeMode = '7D' | '30D';
@@ -125,7 +125,7 @@ const toPct = (value: number, min: number, max: number) => {
 const scoreLabel = (score: number | null | undefined) => (score == null ? 'Calibrating' : `${Math.round(score)}/100`);
 
 type TrackerFrameworkScore = Pick<LocalFrameworkScore,
-  'score' | 'status' | 'confidence' | 'freshness' | 'calculationVersion' | 'calculatedAt'
+  'score' | 'status' | 'confidence' | 'freshness' | 'calculationVersion' | 'calculatedAt' | 'healthDay'
 >;
 type TrackerScoreProjection = {
   activity: TrackerFrameworkScore;
@@ -1412,6 +1412,13 @@ export const TrackerScreen = () => {
     health.canonicalIntelligence?.scores,
     canonicalIntelligence?.scores
   );
+  const currentHealthDay = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  const sleepDataAvailable = currentDayAggregate(health.aggregates, ['sleep_minutes']) != null;
+  const sleepFramework = scoreForHealthDay(displayScores?.sleep, currentHealthDay, sleepDataAvailable);
+  const currentDayDisplayScores = displayScores ? {
+    ...displayScores,
+    sleep: sleepFramework ?? { ...displayScores.sleep, score: null, status: 'INSUFFICIENT_DATA' as const, freshness: 'UNKNOWN' as const }
+  } : null;
   const overviewRecoveryScore = displayScores?.recovery.score ?? null;
   const overviewStressRecoveryScore = calculateTrackerStressRecovery(health.aggregates);
   const overviewEnergyBalanceScore = calculateTrackerEnergyBalance(health.aggregates);
@@ -1422,13 +1429,12 @@ export const TrackerScreen = () => {
   const hrvValue = recoveryIntel.signalCoverage.hrv ? todayAggregate(['hrv_sdnn_ms','hrv_rmssd_ms']) : null;
   const sleepMinutesValue = recoveryIntel.signalCoverage.sleep ? todayAggregate(['sleep_minutes']) : null;
   const sleepHoursValue = sleepMinutesValue == null ? null : sleepMinutesValue / 60;
-  const sleepScoreValue = displayScores?.sleep.score ?? null;
+  const sleepScoreValue = sleepFramework?.score ?? null;
   const bedtimeValue = toClockMinutes(onboarding?.sleepTime);
   const wakeTimeValue = toClockMinutes(onboarding?.wakeTime);
   const sleepDurationMinutes = calculateSleepMinutes(bedtimeValue, wakeTimeValue, sleepHoursValue);
   const sleepStages = buildSleepStagePresentation(health.aggregates).stages;
   const activityDataAvailable = hasCanonicalMetricData(health.aggregates, ['steps', 'active_minutes', 'workout_minutes', 'active_energy']);
-  const sleepDataAvailable = hasCanonicalMetricData(health.aggregates, ['sleep_minutes']);
   const stepsSevenDayBaseline = baselineCopy(health.aggregates, 'steps', 7);
   const stepsTwentyEightDayBaseline = baselineCopy(health.aggregates, 'steps', 28);
   const sleepSevenDayBaseline = baselineCopy(health.aggregates, 'sleep_minutes', 7, ' min');
@@ -1443,16 +1449,19 @@ export const TrackerScreen = () => {
     confidence: score == null ? 'LOW' : 'MODERATE',
     freshness: score == null ? 'UNKNOWN' : 'CURRENT'
   });
-  const canonicalScoreRows: Array<[string, OverviewScore]> = displayScores ? [
-    ['Health Intelligence', overviewHealthIntelligence ?? overviewCalculatedScore(null)],
-    ['Recovery', displayScores.recovery],
-    ['Activity', displayScores.activity],
-    ['Sleep', displayScores.sleep],
-    ['Calm', displayScores.calm],
-    ['Mind', displayScores.mind],
-    ['Stress Recovery', overviewCalculatedScore(overviewStressRecoveryScore)],
-    ['Nourishment', displayScores.nutrition]
-  ] : [];
+  const canonicalScoreRows: Array<[string, OverviewScore]> = currentDayDisplayScores ? (() => {
+    const displayScores = currentDayDisplayScores;
+    return [
+      ['Health Intelligence', overviewHealthIntelligence ?? overviewCalculatedScore(null)],
+      ['Recovery', displayScores.recovery],
+      ['Activity', displayScores.activity],
+      ['Sleep', displayScores.sleep],
+      ['Calm', displayScores.calm],
+      ['Mind', displayScores.mind],
+      ['Stress Recovery', overviewCalculatedScore(overviewStressRecoveryScore)],
+      ['Nourishment', displayScores.nutrition]
+    ];
+  })() : [];
   if (displayScores?.cycle?.status !== 'NOT_APPLICABLE') {
     if (displayScores?.cycle) canonicalScoreRows.push(['Cycle Wellness', displayScores.cycle]);
   }
