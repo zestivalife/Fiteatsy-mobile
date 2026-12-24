@@ -1,0 +1,18 @@
+import type { Metadata, Route } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { Header } from "@/components/header";
+import { Arrow } from "@/components/icons";
+
+export const metadata: Metadata = { title: "Art, Creativity & Wellbeing Journal", description: "Practical guides to hand casting, creative activities and beginner-friendly art workshops in Pune.", alternates: { canonical: "/blog" } };
+const posts: Array<{ href: Route; image: string; alt: string; label: string; title: string; copy: string }> = [
+  { href: "/blog/couple-date-ideas-pune" as Route, image: "/workshops/couples/shape-of-love-horizontal.jpg", alt: "Creative couple clay date in Pune", label: "Couple dates · 9 min read", title: "Make your next Pune date together.", copy: "Compare creative couple-date ideas for first dates, anniversaries, engagements and relaxed weekends." },
+  { href: "/blog/hand-casting-in-pune", image: "/workshops/couples/hold-me-forever-horizontal.png", alt: "Couple hand casting workshop in Pune", label: "Hand casting · 10 min read", title: "Create a timeless keepsake with someone you love.", copy: "A practical guide to couple hand casting, meaningful occasions and what to verify before booking." },
+  { href: "/blog/creative-workshops-activities-in-pune", image: "/workshops/couples/our-little-world-horizontal.png", alt: "Creative terrarium activity in Pune", label: "Pune activities · 11 min read", title: "Beyond movies and cafés.", copy: "Explore hands-on activities for couples, friends, families and solo visitors across Pune." },
+  { href: "/blog/clay-art-workshop-pune", image: "/blog/clay-art-workshop-pune-art-affair.png", alt: "Friends enjoying a relaxing clay art workshop in Pune", label: "Clay art · 6 min read", title: "Shape your stress into something beautiful.", copy: "Discover how a beginner-friendly clay art workshop can create space for relaxation and expression." },
+];
+export default function BlogPage() { return <main className="min-h-screen bg-[#f1f1ec] text-[#151713]">
+  <div className="relative h-24"><Header /></div>
+  <section className="px-5 pb-16 pt-12 md:px-10 lg:px-16 lg:pb-24"><div className="mx-auto max-w-[1500px]"><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-black/45">The Art Affair journal</p><h1 className="mt-6 max-w-[1100px] text-[clamp(58px,9vw,132px)] font-bold leading-[.82] tracking-[-.07em]">Make space for <span className="serif font-normal text-[#259f9a]">creativity.</span></h1><p className="mt-8 max-w-[680px] text-[15px] leading-7 text-black/60">Useful, locally grounded guides to creative experiences, workshop planning and meaningful time together in Pune.</p></div></section>
+  <section className="px-5 pb-24 md:px-10 lg:px-16 lg:pb-32"><div className="mx-auto grid max-w-[1500px] gap-6 lg:grid-cols-2">{posts.map((post, index) => <Link key={post.href} href={post.href} className="group overflow-hidden rounded-[28px] bg-white"><div className="relative aspect-[16/9] bg-black/5"><Image src={post.image} alt={post.alt} fill priority={index === 0} sizes="(max-width: 1024px) 100vw, 50vw" className="object-contain transition duration-700 group-hover:scale-[1.02]" /></div><article className="p-8 md:p-10"><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#167b77]">{post.label}</p><h2 className="mt-5 text-[clamp(34px,4vw,58px)] font-bold leading-[.9] tracking-[-.055em]">{post.title}</h2><p className="mt-6 text-[14px] leading-6 text-black/55">{post.copy}</p><span className="mt-8 inline-flex items-center gap-3 text-[12px] font-semibold">Read the article <Arrow className="h-4 w-4" /></span></article></Link>)}</div></section>
+</main>; }

@@ -1,0 +1,11 @@
+node_modules
+.next
+.env
+/generated/
+*.log
+.vercel
+.env*
+*.tsbuildinfo
+.DS_Store
+reports/
+data/workshop-image-audit.json

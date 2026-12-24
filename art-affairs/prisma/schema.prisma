@@ -1,0 +1,132 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ArtworkStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+  DRAFT
+}
+
+model Artist {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  location  String
+  biography String?
+  artworks  Artwork[]
+  createdAt DateTime  @default(now())
+}
+
+model Artwork {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  year        Int
+  medium      String
+  dimensions  String
+  description String        @default("")
+  priceCents  Int
+  palette     String
+  imageUrl    String?
+  galleryUrls String[]       @default([])
+  videoUrls   String[]       @default([])
+  bookingUrl  String?
+  status      ArtworkStatus @default(AVAILABLE)
+  featured    Boolean       @default(false)
+  heroOrder   Int            @default(0)
+  artistId    String
+  artist      Artist        @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status])
+  @@index([artistId])
+}
+
+model Exhibition {
+  id        String   @id @default(cuid())
+  title     String
+  venue     String
+  startsAt  DateTime
+  endsAt    DateTime
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Workshop {
+  id               String            @id @default(cuid())
+  slug             String            @unique
+  title            String
+  category         String
+  tags             String[]          @default([])
+  shortDescription String            @default("")
+  description      String            @default("")
+  imageUrl         String?
+  featuredImageUrl String?
+  bannerImageUrl   String?
+  galleryUrls      String[]          @default([])
+  videoUrls        String[]          @default([])
+  reviews          Json              @default("[]")
+  venue            String
+  address          String
+  mapUrl           String?
+  durationMinutes  Int               @default(60)
+  ageLimit         String            @default("10+")
+  capacity         Int               @default(20)
+  featured         Boolean           @default(false)
+  published        Boolean           @default(false)
+  rating           Float             @default(0)
+  sourceUrl        String?
+  sessions         WorkshopSession[]
+  tickets          WorkshopTicket[]
+  bookings         WorkshopBooking[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([category])
+  @@index([published, featured])
+}
+
+model WorkshopSession {
+  id            String            @id @default(cuid())
+  startsAt      DateTime
+  capacity      Int
+  workshopId    String
+  workshop      Workshop          @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+  bookings      WorkshopBooking[]
+
+  @@index([workshopId, startsAt])
+}
+
+model WorkshopTicket {
+  id          String    @id @default(cuid())
+  name        String
+  priceCents  Int
+  feeCents    Int       @default(0)
+  active      Boolean   @default(true)
+  workshopId  String
+  workshop    Workshop  @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+}
+
+model WorkshopBooking {
+  id          String           @id @default(cuid())
+  name        String
+  email       String
+  phone       String
+  quantity    Int
+  totalCents  Int
+  status      String           @default("PENDING")
+  workshopId  String
+  workshop    Workshop         @relation(fields: [workshopId], references: [id], onDelete: Cascade)
+  sessionId   String
+  session     WorkshopSession  @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  createdAt   DateTime         @default(now())
+
+  @@index([workshopId, createdAt])
+}
